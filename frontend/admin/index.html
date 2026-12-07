@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>Painel · Aluguel de fones</title>
+    <link rel="icon" type="image/png" href="../icons/icon-192.png">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="admin.css">
+</head>
+
+<body>
+    <!-- ==================== LOGIN ==================== -->
+    <div class="login-page" id="loginView" hidden>
+        <div class="login-container">
+            <div class="login-logo">
+                <img src="../img/logo.png" alt="">
+                <h1>Mais <span>Fones</span></h1>
+                <p>Painel do aluguel de fones</p>
+            </div>
+            <div class="panel login-box">
+                <form id="loginForm">
+                    <div class="form-group">
+                        <label for="loginUser">Usuário</label>
+                        <input type="text" id="loginUser" autocomplete="username" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="loginPass">Senha</label>
+                        <input type="password" id="loginPass" autocomplete="current-password" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block" id="loginBtn">Entrar</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== PAINEL ==================== -->
+    <div class="container" id="panelView" hidden>
+        <header class="admin-header">
+            <a href="../" class="brand" target="_blank" rel="noopener">
+                <img src="../img/logo.png" alt="" width="44" height="44">
+                <h1>Mais <span>Fones</span><small>Painel do aluguel de fones</small></h1>
+            </a>
+            <div class="header-actions">
+                <span class="who" id="who"></span>
+                <a href="../" class="btn btn-ghost btn-sm" target="_blank" rel="noopener">Abrir o app ↗</a>
+                <button class="btn btn-ghost btn-sm" id="logoutBtn">Sair</button>
+            </div>
+        </header>
+
+        <div class="tabs" role="tablist">
+            <button class="tab-btn" role="tab" data-tab="alugueis" aria-selected="true">Aluguéis</button>
+            <button class="tab-btn" role="tab" data-tab="fones" aria-selected="false">Fones e QR</button>
+            <button class="tab-btn" role="tab" data-tab="planos" aria-selected="false">Planos e atraso</button>
+            <button class="tab-btn" role="tab" data-tab="account" aria-selected="false">Minha conta</button>
+        </div>
+
+        <!-- ==================== ALUGUÉIS ==================== -->
+        <section id="tab-alugueis" role="tabpanel">
+            <div class="stats" id="fonesStats"></div>
+            <p class="notice-test" id="fonesTeste" hidden>🧪 Pagamento em <b>modo de teste</b>: o Pix é fictício e nada é cobrado de verdade. Falta escolher o gateway (Mercado Pago, Asaas...).</p>
+            <div class="list-toolbar" style="margin-top:1.5rem">
+                <h2 style="font-size:1.1rem">Aluguéis</h2>
+                <div style="display:flex;gap:0.5rem;align-items:center">
+                    <span class="count" id="rentCount"></span>
+                    <button class="btn btn-ghost btn-sm" id="rentReload">Atualizar</button>
+                </div>
+            </div>
+            <div class="item-list" id="rentList"><p class="empty">Carregando...</p></div>
+        </section>
+
+        <!-- ==================== FONES ==================== -->
+        <section id="tab-fones" role="tabpanel" class="panel-grid" hidden>
+            <div class="panel panel-sticky">
+                <h2><span id="foneFormTitle">Cadastrar fone</span><span class="badge edit" id="foneEditBadge" hidden>Editando</span></h2>
+                <form id="foneForm">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="foneMarca">Marca</label>
+                            <input type="text" id="foneMarca" maxlength="40" placeholder="JBL" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="foneModelo">Modelo</label>
+                            <input type="text" id="foneModelo" maxlength="60" placeholder="Tune 520BT" required>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="foneCodigo">Código</label>
+                            <input type="text" id="foneCodigo" maxlength="20" placeholder="JBL01" required style="text-transform:uppercase">
+                            <span class="hint">Vai no QR colado no fone.</span>
+                        </div>
+                        <div class="form-group">
+                            <label for="foneOrdem">Ordem</label>
+                            <input type="number" id="foneOrdem" value="0">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="foneTipo">Tipo</label>
+                            <select id="foneTipo">
+                                <option value="cabeca">Fone de cabeça</option>
+                                <option value="ouvido">De ouvido com estojo (tipo AirPods)</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="foneCor">Cor do modelo</label>
+                            <input type="color" id="foneCor" value="#1a1a1e">
+                        </div>
+                    </div>
+                    <span class="hint" style="margin:-0.5rem 0 1rem">Tipo e cor montam o fone 3D que gira no app.</span>
+                    <div class="form-group">
+                        <label for="foneDescricao">Descrição <span class="hint" style="display:inline">(opcional)</span></label>
+                        <input type="text" id="foneDescricao" maxlength="80" placeholder="Bluetooth, sobre a orelha">
+                    </div>
+                    <div class="form-group">
+                        <label for="foneFoto">Foto <span class="hint" style="display:inline">(opcional)</span></label>
+                        <input type="file" id="foneFoto" accept="image/jpeg,image/png,image/gif,image/webp">
+                        <span class="hint">Sem foto, o app mostra a ilustração de fone.</span>
+                        <div class="preview" id="fonePreview" hidden><img alt="Foto do fone"></div>
+                        <label class="check" id="foneRemoveFotoWrap" style="margin-top:0.5rem" hidden>
+                            <input type="checkbox" id="foneRemoveFoto"> Remover foto atual
+                        </label>
+                    </div>
+                    <div class="form-group">
+                        <label for="foneModelo3d">Modelo 3D real <span class="hint" style="display:inline">(opcional, arquivo .glb até 30 MB)</span></label>
+                        <input type="file" id="foneModelo3d" accept=".glb,model/gltf-binary">
+                        <span class="hint">Com o arquivo, o app mostra o fone de verdade em 3D. Sem ele, mostra o 3D desenhado pelo tipo e pela cor.
+                            Dá para comprar ou baixar o modelo em sites como CGTrader ou Sketchfab, escolhendo o formato <b>glb</b>.</span>
+                        <span class="hint" id="foneModelo3dAtual" hidden></span>
+                        <label class="check" id="foneRemoveModelo3dWrap" style="margin-top:0.5rem" hidden>
+                            <input type="checkbox" id="foneRemoveModelo3d"> Remover modelo 3D atual
+                        </label>
+                    </div>
+                    <label class="check"><input type="checkbox" id="foneAtivo" checked> Disponível para aluguel</label>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary" id="foneSubmit">Cadastrar</button>
+                        <button type="button" class="btn btn-ghost" id="foneCancel" hidden>Cancelar</button>
+                    </div>
+                </form>
+            </div>
+            <div>
+                <div class="list-toolbar">
+                    <h2 style="font-size:1.1rem">Fones</h2>
+                    <div style="display:flex;gap:0.5rem;align-items:center">
+                        <span class="count" id="foneCount"></span>
+                        <button class="btn btn-ghost btn-sm" id="fonePrintAll">Imprimir QRs</button>
+                    </div>
+                </div>
+                <div class="item-list" id="foneList"><p class="empty">Carregando...</p></div>
+            </div>
+        </section>
+
+        <!-- ==================== PLANOS ==================== -->
+        <section id="tab-planos" role="tabpanel" hidden>
+            <div class="panel" style="max-width:760px">
+                <h2>Planos e preços</h2>
+                <div id="planList" class="plan-rows"></div>
+                <button class="btn btn-ghost btn-sm" id="planAdd" style="margin-top:0.75rem">+ Adicionar plano</button>
+            </div>
+            <div class="panel" style="max-width:760px">
+                <h2>Atraso</h2>
+                <form id="fineForm" class="form-row">
+                    <div class="form-group">
+                        <label for="fineHora">Multa por hora (R$)</label>
+                        <input type="text" id="fineHora" inputmode="decimal" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="fineTol">Tolerância (min)</label>
+                        <input type="number" id="fineTol" min="0" max="600" required>
+                    </div>
+                    <div class="form-actions" style="grid-column:1/-1;margin-top:0">
+                        <button type="submit" class="btn btn-primary btn-sm">Salvar regra de atraso</button>
+                    </div>
+                </form>
+                <span class="hint">Cobra cada hora (ou fração) depois do fim, se passar da tolerância. Com cartão salvo, a cobrança é automática na devolução.</span>
+            </div>
+        </section>
+
+        <!-- ==================== CONTA ==================== -->
+        <section id="tab-account" role="tabpanel" hidden>
+            <div class="panel" style="max-width:480px">
+                <h2>Trocar senha</h2>
+                <form id="passwordForm">
+                    <div class="form-group">
+                        <label for="currentPassword">Senha atual</label>
+                        <input type="password" id="currentPassword" autocomplete="current-password" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="newPassword">Nova senha</label>
+                        <input type="password" id="newPassword" autocomplete="new-password" minlength="8" required>
+                        <span class="hint">Mínimo de 8 caracteres.</span>
+                    </div>
+                    <div class="form-group">
+                        <label for="confirmPassword">Repita a nova senha</label>
+                        <input type="password" id="confirmPassword" autocomplete="new-password" minlength="8" required>
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Trocar senha</button>
+                    </div>
+                </form>
+            </div>
+        </section>
+    </div>
+
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+
+    <script src="../demo-api.js"></script>
+    <script src="../vendor/qrcode.js"></script>
+    <script src="admin.js"></script>
+</body>
+
+</html>

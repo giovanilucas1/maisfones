@@ -1,0 +1,20 @@
+{
+  "name": "maisfones",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Aluguel de fones de ouvido por QR code (PWA) com Pix e cartão",
+  "main": "server.js",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "express": "^5.2.1",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^2.0.2"
+  }
+}
