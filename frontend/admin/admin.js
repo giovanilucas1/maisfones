@@ -180,7 +180,30 @@
         $('#fonesTeste').hidden = !teste;
     }
 
+    /** Quadro "Mercado Pago": mostra se está ligado e o endereço que vai no painel do Mercado Pago. */
+    let sysCarregado = false;
+    async function loadSistema() {
+        if (sysCarregado) return;
+        try {
+            const s = await api('/api/admin/fones-sistema');
+            sysCarregado = true;
+            if (s.teste) return;
+            const el = $('#sysCard');
+            el.hidden = false;
+            el.innerHTML = `<div class="sys-head"><span class="sys-dot"></span><b>Mercado Pago conectado</b><small>cobrança real · Pix e cartão</small></div>
+                <div class="sys-row"><span>Aviso de pagamento (webhook)</span>${s.webhook_url
+                    ? `<code>${escapeHtml(s.webhook_url)}</code><button class="btn btn-ghost btn-sm" data-copy="${escapeHtml(s.webhook_url)}">Copiar</button>`
+                    : '<em>Defina APP_URL (https) no servidor para o Mercado Pago avisar na hora.</em>'}</div>
+                <div class="sys-row"><span>Assinatura do aviso</span>${s.webhook_assinado ? '<b class="ok">Conferida ✓</b>' : '<em>Coloque MP_WEBHOOK_SECRET no servidor (mais seguro).</em>'}</div>
+                <div class="sys-row"><span>Reserva do fone no Pix</span><b>${s.reserva_min} min</b></div>`;
+            el.querySelector('[data-copy]')?.addEventListener('click', async (e) => {
+                try { await navigator.clipboard.writeText(e.currentTarget.dataset.copy); toast('Endereço copiado'); } catch { toast('Copie manualmente', 'error'); }
+            });
+        } catch { /* painel continua sem o quadro */ }
+    }
+
     async function loadRentals() {
+        loadSistema();
         try {
             const data = await api('/api/admin/fones-alugueis');
             rentals = data.alugueis;

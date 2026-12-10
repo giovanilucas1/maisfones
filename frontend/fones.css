@@ -244,6 +244,9 @@ img { display: block; max-width: 100%; }
 .saved-card .brand-tag { font-family: var(--display); font-weight: 400; font-size: 0.8rem; letter-spacing: 0.08em; padding: 0.25rem 0.55rem; border-radius: 5px; background: var(--metal); color: #0a0a0a; }
 .saved-card .grow { flex: 1; font-family: var(--display); font-size: 1.1rem; letter-spacing: 0.12em; }
 .saved-card .grow .hint { font-family: var(--font); letter-spacing: 0; }
+.cvv-mini { width: 78px; padding: 0.6rem 0.7rem; text-align: center; position: relative; z-index: 1; }
+.field label .opt { text-transform: none; letter-spacing: 0; font-weight: 600; }
+.field .hint { display: block; margin-top: 0.3rem; }
 
 .summary { position: relative; margin-top: 1.5rem; padding: 1.1rem 1.1rem 1rem; border-radius: 16px; background: linear-gradient(180deg, rgba(30, 30, 30, 0.9), rgba(16, 16, 16, 0.9)); border: 1px solid var(--border-2); }
 .summary::before, .summary::after { content: ''; position: absolute; top: 62%; width: 18px; height: 18px; border-radius: 50%; background: var(--bg); border: 1px solid var(--border-2); }
@@ -317,6 +320,11 @@ img { display: block; max-width: 100%; }
 .history-row { display: flex; justify-content: space-between; align-items: center; gap: 0.8rem; font-size: 0.86rem; padding: 0.7rem 0.85rem; background: var(--card); border: 1px solid var(--border); border-radius: 12px; color: var(--soft); }
 .history-row span:last-child { color: var(--muted); white-space: nowrap; }
 
+.push-card { display: grid; gap: 0.25rem; width: 100%; margin-top: 1rem; padding: 1rem 1.1rem; text-align: left; border-radius: 16px; cursor: pointer; color: var(--text);
+    background: linear-gradient(120deg, rgba(250, 204, 21, 0.14), rgba(16, 16, 16, 0.95) 60%); border: 1px solid rgba(250, 204, 21, 0.45); }
+.push-card b { font-family: var(--display); font-weight: 400; font-size: 1.35rem; letter-spacing: 0.02em; }
+.push-card span { font-size: 0.84rem; color: var(--soft); }
+.push-card:disabled { opacity: 0.6; }
 .empty { text-align: center; color: var(--muted); padding: 2rem 1rem; border: 1px dashed var(--border-2); border-radius: var(--radius); }
 .footer-note { text-align: center; color: var(--muted); font-family: var(--serif); font-weight: 700; font-size: 0.66rem; letter-spacing: 0.3em; text-transform: uppercase; margin-top: 2.4rem; opacity: 0.7; }
 

@@ -28,6 +28,7 @@ const uploadFone = multer({
     },
 }).fields([{ name: 'foto', maxCount: 1 }, { name: 'modelo3d', maxCount: 1 }]);
 const gateway = require('../pagamento');
+const push = require('../push');
 
 // ==================== BANCO ====================
 db.exec(`
@@ -125,6 +126,15 @@ const HEX = /^#[0-9a-f]{6}$/i;
     if (!cols.includes('tipo')) db.exec(`ALTER TABLE fones ADD COLUMN tipo TEXT NOT NULL DEFAULT 'cabeca'`);
     if (!cols.includes('cor')) db.exec(`ALTER TABLE fones ADD COLUMN cor TEXT NOT NULL DEFAULT '#1a1a1e'`);
     if (!cols.includes('modelo3d_url')) db.exec('ALTER TABLE fones ADD COLUMN modelo3d_url TEXT');
+    // e-mail do pagador (o Mercado Pago exige) e avisos por notificação já enviados
+    const colsC = db.prepare('PRAGMA table_info(fone_clientes)').all().map((c) => c.name);
+    if (!colsC.includes('email')) db.exec('ALTER TABLE fone_clientes ADD COLUMN email TEXT');
+    const colsA = db.prepare('PRAGMA table_info(fone_alugueis)').all().map((c) => c.name);
+    if (!colsA.includes('aviso_fim')) db.exec('ALTER TABLE fone_alugueis ADD COLUMN aviso_fim TEXT');
+    if (!colsA.includes('aviso_atraso')) db.exec('ALTER TABLE fone_alugueis ADD COLUMN aviso_atraso TEXT');
+    const colsP = db.prepare('PRAGMA table_info(fone_pagamentos)').all().map((c) => c.name);
+    if (!colsP.includes('sincronizado_em')) db.exec('ALTER TABLE fone_pagamentos ADD COLUMN sincronizado_em TEXT');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_fone_pagamentos_gateway ON fone_pagamentos (gateway_id)');
 }
 if (db.prepare('SELECT COUNT(*) AS n FROM fones').get().n === 0) {
     const ins = db.prepare('INSERT INTO fones (codigo, marca, modelo, descricao, tipo, cor, ordem) VALUES (?, ?, ?, ?, ?, ?, ?)');
@@ -140,7 +150,8 @@ if (db.prepare('SELECT COUNT(*) AS n FROM fones').get().n === 0) {
 }
 
 // ==================== HELPERS ====================
-const RESERVA_MIN = 15; // tempo para pagar o Pix antes de o fone voltar a ficar livre
+const RESERVA_MIN = gateway.pixMinutos; // tempo para pagar o Pix antes de o fone voltar a ficar livre
+const EMAIL = /^[^\s@]{1,64}@[^\s@]+\.[a-z]{2,}$/i;
 const iso = (ms = Date.now()) => new Date(ms).toISOString();
 const hash = (token) => crypto.createHash('sha256').update(String(token)).digest('hex');
 const getSetting = (key, fallback) => toInt(db.prepare('SELECT value FROM settings WHERE key = ?').get(key)?.value, fallback);
@@ -216,9 +227,11 @@ function aluguelView(a) {
 }
 
 const clienteView = (c) => ({
-    nome: c.nome, celular: c.celular, cpf: c.cpf,
-    cartao: c.cartao_token ? { bandeira: c.cartao_bandeira, final: c.cartao_final } : null,
+    nome: c.nome, celular: c.celular, cpf: c.cpf, email: c.email,
+    // id do cartão no gateway: o celular usa para gerar o token com o CVV (não é dado sensível)
+    cartao: c.cartao_token ? { bandeira: c.cartao_bandeira, final: c.cartao_final, id: gateway.lerCartaoSalvo(c.cartao_token)?.cartaoId || null } : null,
 });
+const pagadorDe = (c) => ({ nome: c.nome, cpf: c.cpf, email: c.email });
 
 function clienteDoToken(req) {
     const token = req.headers['x-cliente'];
@@ -230,6 +243,9 @@ function exigirCliente(req) {
     if (!c) throw new HttpError(401, 'Não encontramos seu cadastro neste celular');
     return c;
 }
+function exigirEmail(cliente) {
+    if (!cliente.email && !gateway.teste) throw new HttpError(400, 'Atualize seu cadastro com um e-mail para pagar');
+}
 function aluguelDoCliente(req) {
     const c = exigirCliente(req);
     const a = aluguelById(req.params.id);
@@ -238,12 +254,26 @@ function aluguelDoCliente(req) {
 }
 
 // ==================== PAGAMENTO ====================
-/** Marca o pagamento como pago e aplica o efeito dele. Pode ser chamado mais de uma vez (webhook repetido). */
+const eventos = require('../eventos');
+
+/**
+ * Marca o pagamento como pago e aplica o efeito dele. Idempotente (o aviso do gateway pode repetir).
+ * Pix que caiu depois de a reserva expirar e o fone já estar com outra pessoa: devolve o dinheiro.
+ */
 function confirmarPagamento(pagamentoId) {
     const p = pagamentoById(pagamentoId);
-    if (!p || p.status === 'pago') return;
+    if (!p || p.status === 'pago' || p.status === 'estornado') return;
     const agora = Date.now();
     const a = aluguelById(p.aluguel_id);
+    if (p.tipo === 'aluguel' && a.status === 'cancelado') {
+        const outro = ocupacao(a.fone_id);
+        if (outro && outro.id !== a.id) {
+            db.prepare(`UPDATE fone_pagamentos SET status = 'estornado', pago_em = ? WHERE id = ?`).run(iso(agora), p.id);
+            gateway.estornar(p.gateway_id).catch((err) => console.error('Falha ao estornar pagamento', p.id, err.message));
+            eventos.emitir({ tipo: 'estorno', aluguel: a.id, pagamento: p.id });
+            return;
+        }
+    }
     db.exec('BEGIN');
     try {
         db.prepare(`UPDATE fone_pagamentos SET status = 'pago', pago_em = ? WHERE id = ?`).run(iso(agora), p.id);
@@ -252,8 +282,8 @@ function confirmarPagamento(pagamentoId) {
             db.prepare(`UPDATE fone_alugueis SET status = 'ativo', inicio = ?, fim = ?, reservado_ate = NULL WHERE id = ?`)
                 .run(iso(agora), iso(agora + a.minutos * 60000), a.id);
         } else if (p.tipo === 'renovacao' && a.status === 'ativo') {
-            // soma a partir do fim atual (se estava atrasado, o tempo novo cobre o atraso)
-            db.prepare('UPDATE fone_alugueis SET fim = ?, minutos = minutos + ?, valor_centavos = valor_centavos + ? WHERE id = ?')
+            // soma a partir do fim atual (se estava atrasado, o tempo novo cobre o atraso) e libera novos avisos
+            db.prepare('UPDATE fone_alugueis SET fim = ?, minutos = minutos + ?, valor_centavos = valor_centavos + ?, aviso_fim = NULL, aviso_atraso = NULL WHERE id = ?')
                 .run(iso(Date.parse(a.fim) + p.minutos * 60000), p.minutos, p.valor_centavos, a.id);
         } else if (p.tipo === 'multa') {
             db.prepare(`UPDATE fone_alugueis SET multa_status = 'paga' WHERE id = ?`).run(a.id);
@@ -263,52 +293,112 @@ function confirmarPagamento(pagamentoId) {
         db.exec('ROLLBACK');
         throw err;
     }
+    eventos.emitir({ tipo: 'pago', aluguel: a.id, pagamento: p.id, pagamento_tipo: p.tipo, valor_centavos: p.valor_centavos, fone: a.fone_id });
+}
+
+/** Pagamento recusado/cancelado no gateway: se era o aluguel, solta a reserva do fone. */
+function falharPagamento(p, status) {
+    db.prepare('UPDATE fone_pagamentos SET status = ? WHERE id = ? AND status = ?').run(status, p.id, 'pendente');
+    if (p.tipo === 'aluguel') db.prepare(`UPDATE fone_alugueis SET status = 'cancelado' WHERE id = ? AND status = 'aguardando'`).run(p.aluguel_id);
+}
+
+/** Aplica o que o gateway diz sobre o pagamento (aviso do webhook ou conferência periódica). */
+function aplicarStatusGateway(p, info) {
+    if (!info) return;
+    if (info.status === 'aprovado') {
+        if (info.valorCentavos && info.valorCentavos < p.valor_centavos) {
+            console.error(`Pagamento ${p.id}: valor pago (${info.valorCentavos}) menor que o cobrado (${p.valor_centavos}). Não liberado.`);
+            return;
+        }
+        confirmarPagamento(p.id);
+    } else if (info.status === 'recusado') falharPagamento(p, 'recusado');
+    else if (info.status === 'cancelado' || info.status === 'estornado') falharPagamento(p, 'expirado');
+}
+
+/** Pergunta ao gateway como está um pagamento pendente (no máximo a cada 4 s por pagamento). */
+async function sincronizar(p) {
+    if (!p || p.status !== 'pendente' || !p.gateway_id || gateway.teste || p.gateway !== gateway.nome) return;
+    if (p.sincronizado_em && Date.now() - Date.parse(p.sincronizado_em) < 4000) return;
+    db.prepare('UPDATE fone_pagamentos SET sincronizado_em = ? WHERE id = ?').run(iso(), p.id);
+    try {
+        aplicarStatusGateway(p, await gateway.consultar(p.gateway_id));
+    } catch (err) {
+        console.error('Falha ao consultar pagamento', p.id, err.message);
+    }
 }
 
 /**
- * Cria a cobrança. Pix: fica pendente até o gateway avisar. Cartão: cobra na hora.
- * `cartaoToken` é o token do gateway (cartão salvo ou recém-digitado).
+ * Cria a cobrança. Pix: fica pendente até o gateway avisar. Cartão: cobra na hora
+ * (pode ficar "em análise", e aí o aviso do gateway confirma depois).
  */
-async function cobrar({ aluguel, tipo, metodo, valor, minutos = null, planoNome = null, cartaoToken = null }) {
+async function cobrar({ aluguel, cliente, tipo, metodo, valor, minutos = null, planoNome = null, cartao = null }) {
     const ins = db.prepare(`INSERT INTO fone_pagamentos (aluguel_id, tipo, metodo, valor_centavos, minutos, plano_nome, gateway, created_at)
                             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(aluguel.id, tipo, metodo, valor, minutos, planoNome, gateway.nome, iso());
-    const id = ins.lastInsertRowid;
-    const descricao = `GymPulse · fone · ${tipo} #${aluguel.id}`;
+    const id = Number(ins.lastInsertRowid);
+    const descricao = `GymPulse - aluguel de fone (${tipo === 'aluguel' ? planoNome : tipo === 'renovacao' ? `mais tempo: ${planoNome}` : 'multa de atraso'})`;
+    const referencia = `gp-${id}`;
+    const pagador = pagadorDe(cliente);
 
-    if (metodo === 'pix') {
-        const pix = await gateway.criarPix({ valorCentavos: valor, descricao });
-        db.prepare('UPDATE fone_pagamentos SET gateway_id = ?, pix_copia_cola = ?, expira_em = ? WHERE id = ?')
-            .run(pix.id, pix.copiaCola, pix.expiraEm, id);
-    } else {
-        const r = await gateway.cobrarCartao({ token: cartaoToken, valorCentavos: valor, descricao });
-        db.prepare('UPDATE fone_pagamentos SET gateway_id = ?, status = ? WHERE id = ?').run(r.id, r.aprovado ? 'pendente' : 'recusado', id);
-        if (!r.aprovado) return { pagamento: pagamentoById(id), recusado: r.motivo || 'Pagamento recusado pelo cartão' };
-        confirmarPagamento(id);
+    try {
+        if (metodo === 'pix') {
+            const pix = await gateway.criarPix({ valorCentavos: valor, descricao, referencia, pagador, expiraEm: iso(Date.now() + RESERVA_MIN * 60000) });
+            db.prepare('UPDATE fone_pagamentos SET gateway_id = ?, pix_copia_cola = ?, expira_em = ? WHERE id = ?').run(pix.id, pix.copiaCola, pix.expiraEm, id);
+        } else {
+            const r = await gateway.cobrarCartao({ token: cartao.token, valorCentavos: valor, descricao, referencia, pagador, cartao });
+            db.prepare('UPDATE fone_pagamentos SET gateway_id = ?, status = ? WHERE id = ?').run(r.id, r.status === 'recusado' ? 'recusado' : 'pendente', id);
+            if (r.status === 'recusado') return { pagamento: pagamentoById(id), recusado: r.motivo || 'Pagamento recusado pelo cartão' };
+            if (r.status === 'aprovado') {
+                confirmarPagamento(id);
+                await guardarCartao(cliente, cartao);
+            }
+        }
+    } catch (err) {
+        db.prepare(`UPDATE fone_pagamentos SET status = 'recusado' WHERE id = ?`).run(id);
+        throw err;
     }
     return { pagamento: pagamentoById(id) };
 }
 
-/** Lê o cartão enviado pelo PWA (já tokenizado pelo gateway) ou usa o salvo. */
+/**
+ * Cartão do pedido. O PWA manda:
+ *  - cartão novo: { token, bandeira, final, metodo_id, emissor_id, salvar }
+ *  - cartão salvo: { salvo: true, token } (no Mercado Pago o token vem do id do cartão + CVV)
+ */
 function cartaoDoPedido(body, cliente) {
-    const c = body.cartao;
-    if (c && c.token) {
-        const final = String(c.final || '').replace(/\D/g, '').slice(-4);
-        if (final.length !== 4) throw new HttpError(400, 'Cartão inválido');
-        return { token: String(c.token).slice(0, 200), bandeira: clean(c.bandeira)?.slice(0, 20) || 'Cartão', final, salvar: toBool(c.salvar, 0) };
+    const c = body.cartao || {};
+    if (c.salvo || (!c.token && cliente?.cartao_token)) {
+        if (!cliente?.cartao_token) throw new HttpError(400, 'Nenhum cartão salvo neste celular');
+        const salvo = gateway.lerCartaoSalvo(cliente.cartao_token);
+        if (salvo) {
+            if (!c.token) throw new HttpError(400, 'Digite o código de segurança (CVV) do cartão');
+            return { token: String(c.token).slice(0, 200), ...salvo, salvo: true };
+        }
+        return { token: cliente.cartao_token, salvo: true };
     }
-    if (cliente?.cartao_token) return { token: cliente.cartao_token, bandeira: cliente.cartao_bandeira, final: cliente.cartao_final, salvo: true };
-    throw new HttpError(400, 'Informe os dados do cartão');
+    if (!c.token) throw new HttpError(400, 'Informe os dados do cartão');
+    const final = String(c.final || '').replace(/\D/g, '').slice(-4);
+    if (final.length !== 4) throw new HttpError(400, 'Cartão inválido');
+    if (!gateway.teste && !c.metodo_id) throw new HttpError(400, 'Não reconhecemos a bandeira do cartão');
+    return {
+        token: String(c.token).slice(0, 200), bandeira: clean(c.bandeira)?.slice(0, 20) || 'Cartão', final,
+        metodoId: clean(c.metodo_id)?.slice(0, 30), emissorId: clean(String(c.emissor_id ?? ''))?.slice(0, 20) || null, salvar: toBool(c.salvar, 0),
+    };
 }
 
-function salvarCartao(clienteId, cartao) {
-    if (cartao && cartao.salvar && !cartao.salvo) {
+/** Depois de aprovado, salva o cartão no gateway (se a pessoa pediu). Falhar aqui não desfaz o pagamento. */
+async function guardarCartao(cliente, cartao) {
+    if (!cartao || !cartao.salvar || cartao.salvo) return;
+    try {
+        const s = await gateway.salvarCartao({ token: cartao.token, pagador: pagadorDe(cliente), cartao });
         db.prepare('UPDATE fone_clientes SET cartao_token = ?, cartao_bandeira = ?, cartao_final = ? WHERE id = ?')
-            .run(cartao.token, cartao.bandeira, cartao.final, clienteId);
+            .run(s.ref, s.bandeira || cartao.bandeira, s.final || cartao.final, cliente.id);
+    } catch (err) {
+        console.error('Não deu para salvar o cartão do cliente', cliente.id, err.message);
     }
 }
 
-/** Devolve o fone e cobra a multa (no cartão salvo, se houver; senão fica pendente para pagar no Pix). */
+/** Devolve o fone e cobra a multa (no cartão salvo, quando o gateway permite; senão fica pendente). */
 async function devolver(aluguel, por) {
     if (aluguel.status !== 'ativo') throw new HttpError(409, 'Esse aluguel não está em andamento');
     const agora = Date.now();
@@ -317,11 +407,16 @@ async function devolver(aluguel, por) {
         .run(iso(agora), por, multa_centavos, multa_centavos > 0 ? 'pendente' : null, aluguel.id);
     // cancela renovações em aberto
     db.prepare(`UPDATE fone_pagamentos SET status = 'expirado' WHERE aluguel_id = ? AND status = 'pendente' AND tipo = 'renovacao'`).run(aluguel.id);
+    eventos.emitir({ tipo: 'devolvido', aluguel: aluguel.id, fone: aluguel.fone_id, por });
 
-    if (multa_centavos > 0) {
+    if (multa_centavos > 0 && gateway.multaAutomatica) {
         const cliente = db.prepare('SELECT * FROM fone_clientes WHERE id = ?').get(aluguel.cliente_id);
         if (cliente?.cartao_token) {
-            await cobrar({ aluguel, tipo: 'multa', metodo: 'cartao', valor: multa_centavos, cartaoToken: cliente.cartao_token });
+            try {
+                await cobrar({ aluguel, cliente, tipo: 'multa', metodo: 'cartao', valor: multa_centavos, cartao: { token: cliente.cartao_token, salvo: true } });
+            } catch (err) {
+                console.error('Multa automática falhou', aluguel.id, err.message);
+            }
         }
     }
     return aluguelById(aluguel.id);
@@ -339,7 +434,7 @@ module.exports = function (app) {
         expirarReservas();
         const fones = db.prepare('SELECT * FROM fones WHERE ativo = 1 ORDER BY ordem, marca, modelo').all().map(foneView);
         const planos = db.prepare('SELECT id, nome, minutos, preco_centavos FROM fone_planos WHERE ativo = 1 ORDER BY ordem, minutos').all();
-        res.json({ fones, planos, ...config(), teste: Boolean(gateway.teste) });
+        res.json({ fones, planos, ...config(), teste: Boolean(gateway.teste), ...gateway.publico(), multa_automatica: gateway.multaAutomatica, exige_email: !gateway.teste, reserva_min: RESERVA_MIN });
     });
 
     app.get('/api/fones/eu', (req, res) => {
@@ -347,7 +442,7 @@ module.exports = function (app) {
         const c = exigirCliente(req);
         const alugueis = db.prepare(`SELECT * FROM fone_alugueis WHERE cliente_id = ? AND status <> 'cancelado'
                                      ORDER BY (status = 'ativo') DESC, (status = 'aguardando') DESC, id DESC LIMIT 15`).all(c.id);
-        res.json({ cliente: clienteView(c), alugueis: alugueis.map(aluguelView) });
+        res.json({ cliente: clienteView(c), alugueis: alugueis.map(aluguelView), push: push.temInscricao(c.id) });
     });
 
     app.delete('/api/fones/eu/cartao', (req, res) => {
@@ -372,6 +467,9 @@ module.exports = function (app) {
         if (!celular) throw new HttpError(400, 'Celular inválido (DDD + número)');
         const cpf = cpfValido(b.cpf);
         if (!cpf) throw new HttpError(400, 'CPF inválido');
+        const email = clean(b.email)?.toLowerCase() || null;
+        if (email && !EMAIL.test(email)) throw new HttpError(400, 'E-mail inválido');
+        if (!email && !gateway.teste) throw new HttpError(400, 'Informe seu e-mail (o comprovante vai para ele)');
 
         let cliente = clienteDoToken(req);
         if (cliente && multaEmAberto(cliente.id)) throw new HttpError(409, 'Você tem uma multa de atraso em aberto. Pague antes de alugar de novo.');
@@ -388,10 +486,11 @@ module.exports = function (app) {
         let novoToken = null;
         if (!cliente) {
             novoToken = crypto.randomBytes(24).toString('base64url');
-            const r = db.prepare('INSERT INTO fone_clientes (token_hash, nome, celular, cpf) VALUES (?, ?, ?, ?)').run(hash(novoToken), nome, celular, cpf);
+            const r = db.prepare('INSERT INTO fone_clientes (token_hash, nome, celular, cpf, email) VALUES (?, ?, ?, ?, ?)').run(hash(novoToken), nome, celular, cpf, email);
             cliente = db.prepare('SELECT * FROM fone_clientes WHERE id = ?').get(r.lastInsertRowid);
         } else {
-            db.prepare('UPDATE fone_clientes SET nome = ?, celular = ?, cpf = ? WHERE id = ?').run(nome, celular, cpf, cliente.id);
+            db.prepare('UPDATE fone_clientes SET nome = ?, celular = ?, cpf = ?, email = COALESCE(?, email) WHERE id = ?').run(nome, celular, cpf, email, cliente.id);
+            cliente = db.prepare('SELECT * FROM fone_clientes WHERE id = ?').get(cliente.id);
         }
 
         const agora = Date.now();
@@ -400,12 +499,18 @@ module.exports = function (app) {
             .run(fone.id, cliente.id, plano.nome, plano.minutos, plano.preco_centavos, iso(agora + RESERVA_MIN * 60000), iso(agora));
         const aluguel = aluguelById(r.lastInsertRowid);
 
-        const out = await cobrar({ aluguel, tipo: 'aluguel', metodo, valor: plano.preco_centavos, planoNome: plano.nome, cartaoToken: cartao?.token });
+        let out;
+        try {
+            out = await cobrar({ aluguel, cliente, tipo: 'aluguel', metodo, valor: plano.preco_centavos, planoNome: plano.nome, cartao });
+        } catch (err) {
+            db.prepare(`UPDATE fone_alugueis SET status = 'cancelado' WHERE id = ?`).run(aluguel.id);
+            err.token = novoToken;
+            throw err;
+        }
         if (out.recusado) {
             db.prepare(`UPDATE fone_alugueis SET status = 'cancelado' WHERE id = ?`).run(aluguel.id);
             return res.status(402).json({ message: out.recusado, token: novoToken });
         }
-        salvarCartao(cliente.id, cartao);
         res.status(201).json({ token: novoToken, aluguel: aluguelView(aluguelById(aluguel.id)), pagamento: pagamentoView(out.pagamento) });
     });
 
@@ -418,9 +523,9 @@ module.exports = function (app) {
         const cartao = metodo === 'cartao' ? cartaoDoPedido(req.body, cliente) : null;
         db.prepare(`UPDATE fone_pagamentos SET status = 'expirado' WHERE aluguel_id = ? AND status = 'pendente' AND tipo = 'renovacao'`).run(aluguel.id);
 
-        const out = await cobrar({ aluguel, tipo: 'renovacao', metodo, valor: plano.preco_centavos, minutos: plano.minutos, planoNome: plano.nome, cartaoToken: cartao?.token });
+        exigirEmail(cliente);
+        const out = await cobrar({ aluguel, cliente, tipo: 'renovacao', metodo, valor: plano.preco_centavos, minutos: plano.minutos, planoNome: plano.nome, cartao });
         if (out.recusado) throw new HttpError(402, out.recusado);
-        salvarCartao(cliente.id, cartao);
         res.json({ aluguel: aluguelView(aluguelById(aluguel.id)), pagamento: pagamentoView(out.pagamento) });
     });
 
@@ -436,9 +541,9 @@ module.exports = function (app) {
         const metodo = req.body?.metodo === 'cartao' ? 'cartao' : 'pix';
         const cartao = metodo === 'cartao' ? cartaoDoPedido(req.body, cliente) : null;
         db.prepare(`UPDATE fone_pagamentos SET status = 'expirado' WHERE aluguel_id = ? AND status = 'pendente' AND tipo = 'multa'`).run(aluguel.id);
-        const out = await cobrar({ aluguel, tipo: 'multa', metodo, valor: aluguel.multa_centavos, cartaoToken: cartao?.token });
+        exigirEmail(cliente);
+        const out = await cobrar({ aluguel, cliente, tipo: 'multa', metodo, valor: aluguel.multa_centavos, cartao });
         if (out.recusado) throw new HttpError(402, out.recusado);
-        salvarCartao(cliente.id, cartao);
         res.json({ aluguel: aluguelView(aluguelById(aluguel.id)), pagamento: pagamentoView(out.pagamento) });
     });
 
@@ -446,18 +551,22 @@ module.exports = function (app) {
     app.post('/api/fones/alugueis/:id/cancelar', (req, res) => {
         const { aluguel } = aluguelDoCliente(req);
         if (aluguel.status !== 'aguardando') throw new HttpError(409, 'Esse aluguel não pode mais ser cancelado');
+        for (const p of db.prepare(`SELECT * FROM fone_pagamentos WHERE aluguel_id = ? AND status = 'pendente'`).all(aluguel.id)) {
+            if (p.gateway_id) gateway.cancelar(p.gateway_id);
+        }
         db.prepare(`UPDATE fone_pagamentos SET status = 'expirado' WHERE aluguel_id = ? AND status = 'pendente'`).run(aluguel.id);
         db.prepare(`UPDATE fone_alugueis SET status = 'cancelado' WHERE id = ?`).run(aluguel.id);
         res.json({ message: 'Cancelado' });
     });
 
-    app.get('/api/fones/pagamentos/:id', (req, res) => {
-        expirarReservas();
+    app.get('/api/fones/pagamentos/:id', async (req, res) => {
         const c = exigirCliente(req);
-        const p = pagamentoById(req.params.id);
-        const a = p && aluguelById(p.aluguel_id);
-        if (!a || a.cliente_id !== c.id) throw new HttpError(404, 'Pagamento não encontrado');
-        res.json({ pagamento: pagamentoView(p), aluguel: aluguelView(a) });
+        let p = pagamentoById(req.params.id);
+        if (!p || aluguelById(p.aluguel_id)?.cliente_id !== c.id) throw new HttpError(404, 'Pagamento não encontrado');
+        await sincronizar(p);
+        expirarReservas();
+        p = pagamentoById(p.id);
+        res.json({ pagamento: pagamentoView(p), aluguel: aluguelView(aluguelById(p.aluguel_id)) });
     });
 
     // Só no modo teste: faz o papel do banco avisando que o Pix caiu.
@@ -471,6 +580,20 @@ module.exports = function (app) {
         confirmarPagamento(p.id);
         res.json({ pagamento: pagamentoView(pagamentoById(p.id)), aluguel: aluguelView(aluguelById(a.id)) });
     });
+
+    // ----- Notificações no celular -----
+    app.get('/api/fones/push/chave', (req, res) => res.json({ chave: push.chavePublica }));
+    app.post('/api/fones/push', (req, res) => {
+        const c = exigirCliente(req);
+        if (!push.inscrever(c.id, req.body)) throw new HttpError(400, 'Inscrição de notificação inválida');
+        res.json({ message: 'Pronto! Vamos te avisar antes de acabar o tempo.' });
+    });
+    app.delete('/api/fones/push', (req, res) => {
+        const c = exigirCliente(req);
+        push.desinscrever(c.id, req.body?.endpoint);
+        res.json({ message: 'Notificações desligadas' });
+    });
+    push.iniciarAvisos({ toleranciaMin: () => config().tolerancia_min });
 
     // ----- Painel (admin) -----
     function foneFields(req, current = {}) {
@@ -622,6 +745,49 @@ module.exports = function (app) {
                 atrasados: alugueis.filter((a) => a.status === 'ativo' && a.multa_centavos > 0).length,
             },
             teste: Boolean(gateway.teste),
+            gateway: gateway.nome,
+        });
+    });
+
+    // Tela "Recepção ao vivo" (TV/tablet no balcão): fones, quem está com cada um e o que acabou de acontecer
+    app.get('/api/admin/recepcao', adminOnly, (req, res) => {
+        expirarReservas();
+        const primeiroNome = (clienteId) => (db.prepare('SELECT nome FROM fone_clientes WHERE id = ?').get(clienteId)?.nome || '').split(/\s+/)[0];
+        const fones = db.prepare('SELECT * FROM fones WHERE ativo = 1 ORDER BY ordem, marca, modelo').all().map((fone) => {
+            const oc = ocupacao(fone.id);
+            let aluguel = null;
+            if (oc) {
+                const m = calcularMulta(oc);
+                aluguel = {
+                    id: oc.id, status: oc.status, inicio: oc.inicio, fim: oc.fim, reservado_ate: oc.reservado_ate, plano_nome: oc.plano_nome,
+                    cliente: primeiroNome(oc.cliente_id), multa_centavos: m.multa_centavos, atraso_min: m.atraso_min,
+                };
+            }
+            return { ...foneView(fone), aluguel };
+        });
+        const nomeFone = (id) => { const x = foneById(id); return x ? `${x.marca} ${x.modelo}` : 'Fone'; };
+        const evs = eventos.desde(toInt(req.query.desde, 0)).map((e) => {
+            const a = e.aluguel ? aluguelById(e.aluguel) : null;
+            return { ...e, fone_nome: nomeFone(e.fone ?? a?.fone_id), cliente: a ? primeiroNome(a.cliente_id) : '' };
+        });
+        const dia = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
+        const hoje = dia(Date.now());
+        const hojeCentavos = db.prepare(`SELECT valor_centavos, pago_em FROM fone_pagamentos WHERE status = 'pago' AND pago_em >= ?`)
+            .all(iso(Date.now() - 2 * 86400000)).filter((p) => dia(Date.parse(p.pago_em)) === hoje).reduce((t, p) => t + p.valor_centavos, 0);
+        res.json({ fones, eventos: evs, seq: eventos.ultimo(), hoje_centavos: hojeCentavos, ...config(), teste: Boolean(gateway.teste), agora: iso() });
+    });
+
+    // Como o sistema está ligado (aparece no painel para conferir a configuração)
+    app.get('/api/admin/fones-sistema', adminOnly, (req, res) => {
+        const appUrl = (process.env.APP_URL || '').replace(/\/$/, '');
+        res.json({
+            gateway: gateway.nome,
+            teste: Boolean(gateway.teste),
+            app_url: appUrl || null,
+            webhook_url: appUrl ? `${appUrl}/api/fones/webhook` : null,
+            webhook_assinado: Boolean(process.env.MP_WEBHOOK_SECRET),
+            reserva_min: RESERVA_MIN,
+            multa_automatica: gateway.multaAutomatica,
         });
     });
 
@@ -639,7 +805,33 @@ module.exports = function (app) {
         res.json(aluguelView(aluguelById(a.id)));
     });
 
-    // Webhook do gateway (quando ligar o real): ele avisa que o Pix caiu.
-    // TODO: validar a assinatura do gateway antes de confirmar.
-    app.post('/api/fones/webhook', (req, res) => res.status(501).json({ message: 'Gateway real ainda não configurado' }));
+    // Aviso do Mercado Pago: "o pagamento X mudou". Nunca confiamos no corpo do aviso:
+    // conferimos a assinatura e perguntamos o status direto à API antes de liberar.
+    app.post('/api/fones/webhook', async (req, res) => {
+        if (gateway.teste) return res.status(404).json({ message: 'Gateway real não configurado' });
+        const tipo = req.query.type || req.query.topic || req.body?.type;
+        if (tipo && tipo !== 'payment') return res.sendStatus(200);
+        const v = gateway.validarWebhook(req);
+        if (!v.ok) return res.status(401).json({ message: 'Assinatura inválida' });
+        const p = db.prepare('SELECT * FROM fone_pagamentos WHERE gateway_id = ? AND gateway = ?').get(v.id, gateway.nome);
+        if (!p) return res.sendStatus(200); // pagamento de outra coisa na mesma conta
+        try {
+            aplicarStatusGateway(p, await gateway.consultar(v.id));
+            db.prepare('UPDATE fone_pagamentos SET sincronizado_em = ? WHERE id = ?').run(iso(), p.id);
+        } catch (err) {
+            console.error('Webhook: falha ao consultar', v.id, err.message);
+            return res.sendStatus(502); // o Mercado Pago tenta de novo
+        }
+        res.sendStatus(200);
+    });
+
+    // Rede de segurança: a cada minuto confere os pagamentos pendentes (se algum aviso se perdeu)
+    if (!gateway.teste) {
+        setInterval(async () => {
+            const pendentes = db.prepare(`SELECT * FROM fone_pagamentos WHERE status = 'pendente' AND gateway_id IS NOT NULL AND created_at > ? ORDER BY id DESC LIMIT 20`)
+                .all(iso(Date.now() - 2 * 3600000));
+            for (const p of pendentes) await sincronizar(p);
+            expirarReservas();
+        }, 60000).unref();
+    }
 };

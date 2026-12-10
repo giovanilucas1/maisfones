@@ -19,6 +19,7 @@ app.use(express.json({ limit: '1mb' }));
 // ==================== API ====================
 require('./src/routes/auth')(app);
 require('./src/routes/fones')(app);
+app.get('/api/health', (req, res) => res.json({ ok: true, pagamento: require('./src/pagamento').nome, hora: new Date().toISOString() }));
 app.use('/api', (req, res) => res.status(404).json({ message: 'Rota da API não encontrada' }));
 
 // ==================== ARQUIVOS ESTÁTICOS ====================
@@ -52,11 +53,11 @@ app.use((err, req, res, next) => {
     } else if (err.type === 'entity.parse.failed') {
         status = 400;
         message = 'JSON inválido';
-    } else if (status >= 500) {
+    } else if (status === 500) { // 502 = o gateway falhou: a mensagem já é amigável
         console.error(err);
         message = 'Erro interno do servidor';
     }
-    res.status(status).json({ message });
+    res.status(status).json(err.token ? { message, token: err.token } : { message });
 });
 
 // ==================== START ====================

@@ -1,0 +1,7 @@
+.git
+backend/node_modules
+backend/data
+backend/uploads
+backend/.env
+placa
+*.md
