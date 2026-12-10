@@ -1,4 +1,4 @@
-/* Mais Team · Aluguel de fones (PWA)
+/* GymPulse · Aluguel de fones (PWA)
    Telas (pelo #hash):
      #/              lista de fones + "seu aluguel"
      #/fone/<id>     escolher plano, dados e pagamento
@@ -109,6 +109,9 @@
     const ICON_FONE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="2.5" y="14" width="5" height="7" rx="2"/><rect x="16.5" y="14" width="5" height="7" rx="2"/></svg>';
     const ICON_PIX = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 2.5 21.5 12 12 21.5 2.5 12z"/><path d="M7.5 9.5h2l2.5 2.5 2.5-2.5h2M7.5 14.5h2l2.5-2.5M16.5 14.5h-2L12 12"/></svg>';
     const ICON_CARD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/></svg>';
+    const ICON_QR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3M21 14v.01M17 21h4v-4M14 18v3"/></svg>';
+    const ICON_BOLT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>';
+    const ICON_PULSE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l2-5 4 11 2.5-7 1.5 2.5H22"/></svg>';
     // Ilustração do fone (gradientes definidos uma vez no index.html)
     const ART_FONE = `<svg class="art" viewBox="0 0 120 120" aria-hidden="true">
         <ellipse cx="60" cy="108" rx="34" ry="5" fill="#000" opacity=".55"/>
@@ -119,7 +122,7 @@
         <rect x="31" y="66" width="9" height="30" rx="4.5" fill="url(#gBlood)"/>
         <rect x="80" y="66" width="9" height="30" rx="4.5" fill="url(#gBlood)"/>
         <path d="M18 72v18M102 72v18" stroke="#F3DCA6" stroke-width="2" stroke-linecap="round" opacity=".55"/>
-        <circle cx="25" cy="81" r="3" fill="#D8282A"/><circle cx="95" cy="81" r="3" fill="#D8282A"/>
+        <circle cx="25" cy="81" r="3" fill="#FACC15"/><circle cx="95" cy="81" r="3" fill="#FACC15"/>
     </svg>`;
     // estojo + fones (tipo AirPods), para quando o 3D ainda não carregou
     const ART_OUVIDO = `<svg class="art" viewBox="0 0 120 120" aria-hidden="true">
@@ -129,7 +132,7 @@
         <circle cx="60" cy="84" r="2.5" fill="#3FCF7E"/>
         <circle cx="42" cy="34" r="9" fill="url(#gShell)" stroke="url(#gMetal)" stroke-width="2"/><rect x="39" y="38" width="6" height="18" rx="3" fill="url(#gShell)" stroke="url(#gMetal)" stroke-width="1.5"/>
         <circle cx="78" cy="34" r="9" fill="url(#gShell)" stroke="url(#gMetal)" stroke-width="2"/><rect x="75" y="38" width="6" height="18" rx="3" fill="url(#gShell)" stroke="url(#gMetal)" stroke-width="1.5"/>
-        <circle cx="45" cy="32" r="2" fill="#D8282A"/><circle cx="75" cy="32" r="2" fill="#D8282A"/>
+        <circle cx="45" cy="32" r="2" fill="#FACC15"/><circle cx="75" cy="32" r="2" fill="#FACC15"/>
     </svg>`;
     const thumb = (f, cls = '') => (f?.foto_url
         ? `<div class="fone-thumb ${cls}"><img src="${esc(f.foto_url)}" alt="" loading="lazy"></div>`
@@ -209,9 +212,9 @@
     function topbar(back) {
         return `<header class="topbar">
             ${back ? `<button class="back" data-go="${esc(back)}"><span>←</span> Voltar</button>` : `<div class="brand">
-                <span class="brand-logo"><img src="img/logo.png" alt="" width="40" height="40"></span>
-                <div><b>MAIS <span>TEAM</span></b><small>Aluguel de fones</small></div></div>`}
-            <button class="install-btn" id="installBtn" ${deferredInstall ? '' : 'hidden'}>⬇ Instalar</button>
+                <span class="brand-logo"><img src="img/logo.svg" alt="" width="40" height="40"></span>
+                <div><b>GYM<span>PULSE</span></b><small>Smart rental fitness</small></div></div>`}
+            <button class="install-btn" id="installBtn" ${deferredInstall ? '' : 'hidden'}>↓ Instalar</button>
         </header>`;
     }
 
@@ -330,7 +333,7 @@
         return `<div class="plan-grid">${catalogo.planos.map((p, i) => `
             <label class="plan">
                 <input type="radio" name="plano" value="${p.id}" ${(selecionado ? p.id === selecionado : i === 0) ? 'checked' : ''}>
-                <span class="plan-round"><small>Round</small><b>${i + 1}</b></span>
+                <span class="plan-round"><small>Plano</small><b>${i + 1}</b></span>
                 <span class="plan-body">
                     <span class="plan-name">${esc(p.nome)}</span>
                     <span class="plan-dur">${p.nome.toLowerCase() === duracao(p.minutos) ? 'Treino de hoje' : duracao(p.minutos)}</span>
@@ -348,19 +351,16 @@
         const historico = (eu?.alugueis || []).filter((a) => a.status === 'devolvido' && a.multa_status !== 'pendente').slice(0, 5);
 
         const livres = catalogo.fones.filter((f) => f.disponivel).length;
+        const destaque = catalogo.fones.find((f) => f.disponivel) || catalogo.fones[0];
 
         root.innerHTML = `<div class="shell">
             ${topbar()}
             <section class="hero">
-                <div class="emblem" aria-hidden="true">
-                    <svg class="ring" viewBox="0 0 200 200"><defs><path id="ringPath" d="M100,100 m-82,0 a82,82 0 1,1 164,0 a82,82 0 1,1 -164,0"/></defs>
-                        <text><textPath href="#ringPath" textLength="508" lengthAdjust="spacing">MAIS TEAM ✦ ALUGUEL DE FONES ✦ TREINE NO SEU RITMO ✦</textPath></text></svg>
-                    <span class="halo"></span>
-                    <img src="img/logo.png" alt="">
-                </div>
-                <p class="kicker">Muay Thai · Som na luta</p>
-                <h1 class="hero-title"><span>O som da</span><span class="fire">sua guerra</span></h1>
-                <p class="hero-sub">Escolha o fone, o tempo e pague no Pix ou cartão. <b>Pagou, liberou.</b> É só pegar no suporte e treinar.</p>
+                <p class="kicker">Fones bluetooth para academias</p>
+                <h1 class="hero-title"><span>Seu treino</span><span>não pode <span class="fire">parar.</span></span></h1>
+                <p class="hero-sub">Esqueceu o fone? Escaneie o QR Code, escolha o seu e pague com Pix ou cartão. <b>Pagou, liberou.</b> Simples assim.</p>
+                ${destaque ? `<div class="stage-3d hero-3d" id="stage3d">${thumb(destaque, 'stage-art float')}</div>` : ''}
+                <button class="btn btn-primary hero-cta" id="heroCta">Alugar um fone</button>
                 ${eqBars()}
                 <div class="chips">
                     <span class="chip"><b>${livres}</b> ${livres === 1 ? 'fone livre' : 'fones livres'}</span>
@@ -371,7 +371,7 @@
 
             ${abertos.length ? `<div class="section-label">Seu aluguel</div>${abertos.map(miniRent).join('')}` : ''}
 
-            <div class="section-label">Escolha seu fone</div>
+            <div class="section-label" id="escolha">Escolha seu fone</div>
             <div class="fone-grid">
                 ${catalogo.fones.length ? catalogo.fones.map((f, i) => {
                     const meu = abertos.find((a) => a.fone?.id === f.id && a.status !== 'devolvido');
@@ -393,17 +393,16 @@
                 }).join('') : '<p class="empty">Nenhum fone cadastrado ainda.</p>'}
             </div>
 
-            ${catalogo.planos.length ? `<div class="section-label">Tabela de rounds</div>
-                <div class="rounds-mini">${catalogo.planos.map((p, i) => `<div class="rm"><small>Round ${i + 1}</small><b>${esc(p.nome)}</b><span>${money(p.preco_centavos)}</span></div>`).join('')}</div>
+            ${catalogo.planos.length ? `<div class="section-label">Preços</div>
+                <div class="rounds-mini">${catalogo.planos.map((p, i) => `<div class="rm"><small>Plano ${i + 1}</small><b>${esc(p.nome)}</b><span>${money(p.preco_centavos)}</span></div>`).join('')}</div>
                 <p class="hint center" style="margin-top:0.8rem">Passou do horário: ${multaInfo()}.</p>` : ''}
 
             <div class="section-label">Como funciona</div>
-            <ol class="how">
-                <li><b>Leia o QR</b><span>colado no fone que você quer</span></li>
-                <li><b>Escolha o round</b><span>1 hora, semana ou mês</span></li>
-                <li><b>Pague</b><span>Pix ou cartão: libera sozinho</span></li>
-                <li><b>Treine</b><span>e devolva no suporte no fim</span></li>
-            </ol>
+            <div class="features">
+                <div class="feature" style="--i:0">${ICON_QR}<b>Escaneou, alugou</b><span>Aponte a câmera para o QR Code e escolha o fone em segundos.</span></div>
+                <div class="feature" style="--i:1">${ICON_BOLT}<b>Pagou, liberou</b><span>Pix ou cartão salvo. O aluguel libera sozinho na hora.</span></div>
+                <div class="feature" style="--i:2">${ICON_PULSE}<b>Treine no seu ritmo</b><span>1 hora, semana ou mês. Devolva na recepção no fim.</span></div>
+            </div>
 
             ${eu?.cliente ? `<div class="section-label">Sua conta</div>
                 <div class="history">
@@ -414,9 +413,11 @@
                         <span>${new Date(a.devolvido_em).toLocaleDateString('pt-BR')}</span></div>`).join('')}
                 </div>` : ''}
 
-            <p class="footer-note">Mais Team · Muay Thai</p>
+            <p class="footer-note">GymPulse · Smart rental fitness</p>
         </div>`;
 
+        if (destaque) abrirPalco(destaque);
+        $('#heroCta').addEventListener('click', () => $('#escolha').scrollIntoView({ behavior: 'smooth', block: 'start' }));
         $$('[data-fone]').forEach((b) => b.addEventListener('click', () => {
             if (b.dataset.meu) return go(`#/aluguel/${b.dataset.meu}`);
             if (b.classList.contains('off')) return toast('Esse fone está alugado agora. Escolha outro.');
@@ -472,7 +473,7 @@
             ${!f.disponivel && !minhaReserva ? `<div class="notice bad">Esse fone está alugado${f.livre_em ? ` até ${quando(f.livre_em)}` : ''}. Escolha outro.</div>
                 <button class="btn btn-ghost btn-block" style="margin-top:1rem" data-go="#/">Ver outros fones</button>` : `
             <form id="rentForm" novalidate>
-                <div class="section-label"><span class="step">1</span> Escolha o round</div>
+                <div class="section-label"><span class="step">1</span> Escolha o plano</div>
                 ${planosHtml()}
 
                 <div class="section-label"><span class="step">2</span> Seus dados</div>
@@ -633,8 +634,8 @@
         stopPoll();
         vibrar();
         const [titulo, sub] = {
-            aluguel: ['Liberado!', 'Pode pegar o fone no suporte. Bom treino!'],
-            renovacao: ['Mais tempo!', 'O round foi estendido.'],
+            aluguel: ['Liberado!', 'Pode retirar o fone na recepção. Bom treino!'],
+            renovacao: ['Mais tempo!', 'Seu tempo foi estendido.'],
             multa: ['Quitado!', 'Multa paga. Valeu!'],
         }[p.tipo];
         await Promise.all([carregarCatalogo(), carregarEu(), celebrar(titulo, sub)]).catch(() => {});
@@ -669,7 +670,7 @@
         const total = Date.parse(a.fim) - Date.parse(a.inicio);
         root.innerHTML = `<div class="shell">${topbar('#/')}
             <section class="fight" id="rentCard">
-                <div class="kicker"><span class="live"></span> Round em andamento</div>
+                <div class="kicker"><span class="live"></span> Aluguel em andamento</div>
                 <h2>${nome}</h2>
                 <p class="hint">${esc(a.plano_nome)} · desde ${quando(a.inicio)}</p>
                 <div class="dial">
@@ -749,7 +750,7 @@
         const atrasoMin = Math.floor(-rest / 60000);
         const multa = rest < 0 && atrasoMin > catalogo.tolerancia_min ? Math.ceil(atrasoMin / 60) * catalogo.multa_hora_centavos : 0;
         const sheet = openSheet(`<h3>Devolver o fone</h3>
-            <p class="hint" style="margin-bottom:1rem">Coloque o <b>${esc(a.fone?.marca)} ${esc(a.fone?.modelo)}</b> de volta no suporte e confirme.
+            <p class="hint" style="margin-bottom:1rem">Entregue o <b>${esc(a.fone?.marca)} ${esc(a.fone?.modelo)}</b> na recepção e confirme.
             ${rest > 0 ? 'O tempo que sobrou não é devolvido.' : ''}</p>
             ${multa ? `<div class="notice bad">Atraso de ${atrasoMin} min: multa de ${money(multa)}${eu?.cliente?.cartao ? ', cobrada no cartão salvo' : ', paga em seguida no Pix ou cartão'}.</div>` : ''}
             <button class="btn btn-primary btn-block" style="margin-top:1rem" id="confirmBack">Já devolvi o fone</button>
@@ -825,49 +826,6 @@
             el.addEventListener('click', () => { clearTimeout(t); fim(); }, { once: true });
         });
     }
-
-    /** Brasas subindo no fundo (canvas leve, pausa fora da tela). */
-    (function brasas() {
-        const cv = $('#embers');
-        if (!cv || calmo) return;
-        const ctx = cv.getContext('2d');
-        let w; let h; let dpr;
-        const N = 34;
-        const ps = [];
-        const novo = (inicio) => ({
-            x: Math.random() * w, y: inicio ? Math.random() * h : h + 10,
-            r: 0.6 + Math.random() * 1.8, v: 0.25 + Math.random() * 0.7,
-            dx: (Math.random() - 0.5) * 0.3, f: Math.random() * Math.PI * 2,
-            hue: Math.random() < 0.65 ? 8 : 38,
-        });
-        const resize = () => {
-            dpr = Math.min(devicePixelRatio || 1, 2);
-            w = innerWidth; h = innerHeight;
-            cv.width = w * dpr; cv.height = h * dpr;
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        };
-        resize();
-        addEventListener('resize', resize);
-        for (let i = 0; i < N; i++) ps.push(novo(true));
-        const loop = () => {
-            if (!document.hidden) {
-                ctx.clearRect(0, 0, w, h);
-                for (const p of ps) {
-                    p.y -= p.v; p.f += 0.03; p.x += p.dx + Math.sin(p.f) * 0.25;
-                    if (p.y < -10) Object.assign(p, novo(false));
-                    const a = Math.max(0, Math.min(1, p.y / h)) * 0.9;
-                    ctx.beginPath();
-                    ctx.fillStyle = `hsla(${p.hue}, 90%, 60%, ${a})`;
-                    ctx.shadowColor = `hsla(${p.hue}, 100%, 55%, ${a})`;
-                    ctx.shadowBlur = 8;
-                    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-                    ctx.fill();
-                }
-            }
-            requestAnimationFrame(loop);
-        };
-        requestAnimationFrame(loop);
-    })();
 
     // ==================== Relógio ====================
     let cardTick = null;

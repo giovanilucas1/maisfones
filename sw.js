@@ -1,12 +1,12 @@
 /* Service worker do aluguel de fones.
    - Casca (HTML/CSS/JS/ícones) em cache: abre rápido e mostra a tela mesmo sem internet.
    - A API nunca é cacheada: disponibilidade e pagamento sempre vêm do servidor. */
-const VERSION = 'mais-fones-v8';
+const VERSION = 'gympulse-v9';
 const at = (p) => new URL(p, self.location).href;
 const HOME = at('./');
 const SHELL = [
     './', 'fones.css', 'fones.js', 'demo-api.js', 'manifest.webmanifest',
-    'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'img/logo.png', 'vendor/qrcode.js', 'fone3d.js', 'vendor/three/three.module.min.js', 'vendor/three/OrbitControls.js', 'vendor/three/RoomEnvironment.js', 'vendor/three/RoundedBoxGeometry.js', 'vendor/three/GLTFLoader.js', 'vendor/three/BufferGeometryUtils.js',
+    'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'img/logo.png', 'img/logo.svg', 'vendor/qrcode.js', 'fone3d.js', 'vendor/three/three.module.min.js', 'vendor/three/OrbitControls.js', 'vendor/three/RoomEnvironment.js', 'vendor/three/RoundedBoxGeometry.js', 'vendor/three/GLTFLoader.js', 'vendor/three/BufferGeometryUtils.js',
 ].map(at);
 
 self.addEventListener('install', (event) => {
