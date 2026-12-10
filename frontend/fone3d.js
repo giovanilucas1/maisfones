@@ -12,8 +12,8 @@ import { RoomEnvironment } from './vendor/three/RoomEnvironment.js';
 import { RoundedBoxGeometry } from './vendor/three/RoundedBoxGeometry.js';
 import { GLTFLoader } from './vendor/three/GLTFLoader.js';
 
-const GOLD = 0xd4a55a;
-const RED = 0xe0292b;
+const GOLD = 0xd6d6d6; // detalhes metálicos (prata)
+const RED = 0xfacc15; // amarelo GymPulse (luz de contorno e LED)
 
 // ==================== Materiais ====================
 function luminancia(hex) {
@@ -239,7 +239,7 @@ function estudio(renderer) {
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
 
-    const key = new THREE.DirectionalLight(0xffe2b0, 2.2);
+    const key = new THREE.DirectionalLight(0xfff6e0, 2.3);
     key.position.set(2.5, 4, 3);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
@@ -250,7 +250,7 @@ function estudio(renderer) {
     const rim = new THREE.PointLight(RED, 14, 12);
     rim.position.set(-2.5, 1.2, -2.5);
     scene.add(rim);
-    const rim2 = new THREE.PointLight(0xf0cf8c, 6, 10);
+    const rim2 = new THREE.PointLight(0xffffff, 5, 10);
     rim2.position.set(2.8, -0.4, -2);
     scene.add(rim2);
     scene.add(new THREE.AmbientLight(0xffffff, 0.15));

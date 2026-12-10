@@ -1,6 +1,6 @@
-# Mais Fones · Aluguel de fones por QR code
+# GymPulse · Aluguel de fones por QR code
 
-Sistema próprio, separado do site da Mais Team: a pessoa lê o QR colado no fone, escolhe o plano (1 hora, semana, mês) e paga com Pix ou cartão. O aluguel é liberado sozinho quando o pagamento cai. Quem passa do horário paga multa de atraso, cobrada automaticamente no cartão salvo quando houver um.
+A pessoa lê o QR colado no fone, escolhe o plano (1 hora, semana, mês) e paga com Pix ou cartão. O aluguel é liberado sozinho quando o pagamento cai. Quem passa do horário paga multa de atraso, cobrada automaticamente no cartão salvo quando houver um.
 
 | Parte | Endereço |
 |---|---|

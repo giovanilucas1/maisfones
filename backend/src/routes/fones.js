@@ -274,7 +274,7 @@ async function cobrar({ aluguel, tipo, metodo, valor, minutos = null, planoNome 
                             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(aluguel.id, tipo, metodo, valor, minutos, planoNome, gateway.nome, iso());
     const id = ins.lastInsertRowid;
-    const descricao = `Mais Team · fone · ${tipo} #${aluguel.id}`;
+    const descricao = `GymPulse · fone · ${tipo} #${aluguel.id}`;
 
     if (metodo === 'pix') {
         const pix = await gateway.criarPix({ valorCentavos: valor, descricao });

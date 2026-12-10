@@ -20,7 +20,7 @@ const teste = {
     async criarPix({ valorCentavos, descricao }) {
         const id = `pix_teste_${crypto.randomBytes(6).toString('hex')}`;
         const valor = (valorCentavos / 100).toFixed(2);
-        const copiaCola = `00020126580014BR.GOV.BCB.PIX0136TESTE-MAISTEAM-${id}5204000053039865406${valor}5802BR5909MAIS TEAM6009SAO PAULO62070503***6304TEST`;
+        const copiaCola = `00020126580014BR.GOV.BCB.PIX0136TESTE-GYMPULSE-${id}5204000053039865406${valor}5802BR5908GYMPULSE6009SAO PAULO62070503***6304TEST`;
         return { id, copiaCola, expiraEm: new Date(Date.now() + 15 * 60 * 1000).toISOString(), descricao };
     },
 

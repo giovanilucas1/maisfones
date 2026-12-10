@@ -117,7 +117,7 @@ window.DemoAPI = (() => {
         const p = { id: ++d.seq.pag, aluguel_id: a.id, tipo, metodo, valor_centavos: valor, minutos, plano_nome: planoNome, status: 'pendente', pix_copia_cola: null, expira_em: null, created_at: iso(), pago_em: null };
         d.pagamentos.push(p);
         if (metodo === 'pix') {
-            p.pix_copia_cola = `00020126580014BR.GOV.BCB.PIX0136DEMO-MAISFONES-${rand(6)}52040000530398654${String((valor / 100).toFixed(2)).padStart(6, '0')}5802BR5909MAIS TEAM6009SAO PAULO62070503***6304DEMO`;
+            p.pix_copia_cola = `00020126580014BR.GOV.BCB.PIX0136DEMO-MAISFONES-${rand(6)}52040000530398654${String((valor / 100).toFixed(2)).padStart(6, '0')}5802BR5908GYMPULSE6009SAO PAULO62070503***6304DEMO`;
             p.expira_em = iso(Date.now() + RESERVA_MIN * 60000);
         } else {
             if (!String(cartaoToken || '').startsWith('tok_teste_')) { p.status = 'recusado'; return { p, recusado: 'Cartão inválido' }; }
@@ -423,9 +423,9 @@ if (window.DemoAPI.ativo) {
         const raiz = noPainel ? '../' : './';
         const el = document.createElement('div');
         el.style.cssText = 'position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:9999;display:flex;gap:.6rem;align-items:center;'
-            + 'padding:.35rem .8rem;border-radius:999px;background:rgba(12,12,14,.88);border:1px solid #C9964B;color:#f3e6cf;'
+            + 'padding:.35rem .8rem;border-radius:999px;background:rgba(12,12,14,.88);border:1px solid #FACC15;color:#f5f5f5;'
             + 'font:600 12px/1.2 system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.5);backdrop-filter:blur(6px);white-space:nowrap';
-        const a = 'color:#C9964B;text-decoration:none';
+        const a = 'color:#FACC15;text-decoration:none';
         el.innerHTML = `<span>🧪 DEMONSTRAÇÃO</span>`
             + (noPainel ? `<a style="${a}" href="${raiz}?demo">App</a>` : `<a style="${a}" href="${raiz}admin/?demo">Painel</a>`)
             + `<a style="${a}" href="#" id="demoReset">Recomeçar</a>`;

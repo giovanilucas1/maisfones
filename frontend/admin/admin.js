@@ -360,15 +360,15 @@
         if (!list.length) { toast('Nenhum fone em uso para imprimir', 'error'); return; }
         const w = window.open('', '_blank');
         if (!w) { toast('Libere pop-ups para imprimir', 'error'); return; }
-        const logo = new URL('../img/logo.png', location.href).href;
+        const logo = new URL('../img/logo.svg', location.href).href;
         const labels = list.map((f) => `<div class="label">
-                <div class="head"><img src="${logo}" alt=""><div><b>MAIS TEAM</b><small>Alugue este fone</small></div></div>
+                <div class="head"><img src="${logo}" alt=""><div><b>GYMPULSE</b><small>Alugue este fone</small></div></div>
                 <div class="qr">${qrSvg(foneUrl(f.codigo))}</div>
                 <div class="name">${escapeHtml(f.marca)} ${escapeHtml(f.modelo)}</div>
                 <div class="code">${escapeHtml(f.codigo)}</div>
                 <p>Aponte a câmera · escolha o tempo · pague no Pix ou cartão</p>
             </div>`).join('');
-        w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>QR dos fones - Mais Team</title>
+        w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>QR dos fones - GymPulse</title>
             <style>
                 @page { size: A4; margin: 10mm; }
                 * { box-sizing: border-box; margin: 0; }
@@ -376,7 +376,7 @@
                 .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6mm; }
                 .label { border: 2px solid #111; border-radius: 10px; padding: 4mm; text-align: center; break-inside: avoid; }
                 .head { display: flex; align-items: center; gap: 2mm; justify-content: center; margin-bottom: 2mm; }
-                .head img { width: 11mm; height: 11mm; border-radius: 50%; }
+                .head img { width: 11mm; height: 11mm; border-radius: 2.5mm; }
                 .head b { display: block; font-size: 13px; letter-spacing: 1px; text-align: left; }
                 .head small { display: block; font-size: 10px; color: #B3191C; font-weight: bold; text-transform: uppercase; text-align: left; }
                 .qr svg { width: 100%; height: auto; display: block; }

@@ -61,7 +61,7 @@ app.use((err, req, res, next) => {
 
 // ==================== START ====================
 const server = app.listen(PORT, () => {
-    console.log(`🎧 Mais Fones rodando em http://localhost:${PORT}  (painel: /admin)`);
+    console.log(`🎧 GymPulse rodando em http://localhost:${PORT}  (painel: /admin)`);
 });
 
 function shutdown() {

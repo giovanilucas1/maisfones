@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<!-- Placa da recepção (A5). Gera o PDF/PNG pelo navegador: imprimir em A5 ou "Salvar como PDF".
+     O QR aponta para ENDERECO, abaixo. Trocou o endereço do app? Troque aqui e gere de novo. -->
+<head>
+    <meta charset="UTF-8">
+    <title>GymPulse · Placa da recepção</title>
+    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@500;700;800&display=swap" rel="stylesheet">
+    <style>
+        @page { size: 148mm 210mm; margin: 0; }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html, body { width: 148mm; height: 210mm; background: #070707; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        body { font-family: 'Inter', sans-serif; color: #f5f5f5; overflow: hidden; }
+        .placa { position: relative; display: flex; flex-direction: column; width: 148mm; height: 210mm; padding: 10mm 11mm 9mm; overflow: hidden;
+            background: radial-gradient(70% 34% at 30% -4%, rgba(250, 204, 21, 0.32), transparent 70%), radial-gradient(60% 30% at 100% 62%, rgba(250, 204, 21, 0.1), transparent 70%), #070707; }
+        .topo { display: flex; align-items: center; gap: 3mm; }
+        .topo img { width: 12mm; height: 12mm; }
+        .topo b { font-family: 'Bebas Neue'; font-weight: 400; font-size: 9.5mm; line-height: 1; letter-spacing: 0.02em; }
+        .topo b span { color: #FACC15; }
+        .topo small { display: block; font-size: 2.1mm; font-weight: 800; letter-spacing: 0.3em; color: #8a8a8a; }
+        .kicker { margin-top: 7mm; font-size: 2.7mm; font-weight: 800; letter-spacing: 0.32em; color: #FACC15; }
+        h1 { font-family: 'Bebas Neue'; font-weight: 400; font-size: 17.5mm; line-height: 0.88; margin-top: 2mm; text-transform: uppercase; }
+        h1 span { color: #FACC15; }
+        .meio { position: relative; display: grid; grid-template-columns: 1fr 58mm; align-items: center; gap: 3mm; margin-top: 4mm; }
+        .fone { width: 100%; margin-left: -4mm; filter: drop-shadow(0 0 10mm rgba(250, 204, 21, 0.25)); }
+        .qr-box { position: relative; padding: 3.5mm; }
+        .qr-box i { position: absolute; width: 9mm; height: 9mm; border: 1.2mm solid #FACC15; }
+        .qr-box .a { left: 0; top: 0; border-right: 0; border-bottom: 0; border-radius: 3mm 0 0 0; }
+        .qr-box .b { right: 0; top: 0; border-left: 0; border-bottom: 0; border-radius: 0 3mm 0 0; }
+        .qr-box .c { left: 0; bottom: 0; border-right: 0; border-top: 0; border-radius: 0 0 0 3mm; }
+        .qr-box .d { right: 0; bottom: 0; border-left: 0; border-top: 0; border-radius: 0 0 3mm 0; }
+        .qr { background: #fff; border-radius: 2.5mm; padding: 3.5mm; }
+        .qr svg { display: block; width: 100%; height: auto; }
+        .aponte { text-align: center; font-family: 'Bebas Neue'; font-size: 6.2mm; letter-spacing: 0.04em; margin-top: 2.5mm; }
+        .aponte span { color: #FACC15; }
+        .passos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.5mm; margin-top: 5mm; }
+        .passo { padding: 3.5mm 3mm 3mm; border-radius: 3mm; background: #141414; border: 0.3mm solid #262626; }
+        .passo em { display: inline-grid; place-items: center; width: 6.5mm; height: 6.5mm; border-radius: 1.6mm; background: #FACC15; color: #0a0a0a; font-style: normal; font-family: 'Bebas Neue'; font-size: 5mm; }
+        .passo b { display: block; font-family: 'Bebas Neue'; font-weight: 400; font-size: 5.6mm; line-height: 1; margin-top: 2mm; }
+        .passo span { display: block; font-size: 2.6mm; color: #a8a8a8; margin-top: 1mm; line-height: 1.35; }
+        .rodape { margin-top: auto; display: flex; gap: 4mm; justify-content: space-between; align-items: flex-end; }
+        .rodape b { font-family: 'Bebas Neue'; font-weight: 400; font-size: 7mm; line-height: 1; }
+        .rodape b span { color: #FACC15; }
+        .rodape small { font-size: 2.4mm; color: #777; text-align: right; }
+        .pulso { display: block; width: calc(100% + 22mm); margin: 4mm -11mm 3mm; height: 8mm; opacity: 0.4; }
+    </style>
+</head>
+<body>
+    <div class="placa">
+        <div class="topo">
+            <img src="../frontend/img/logo.svg" alt="">
+            <div><b>GYM<span>PULSE</span></b><small>SMART RENTAL FITNESS</small></div>
+        </div>
+        <p class="kicker">FONES BLUETOOTH PARA ACADEMIAS</p>
+        <h1>Esqueceu<br>o fone? <span>Alugue<br>aqui.</span></h1>
+        <div class="meio">
+            <img class="fone" src="fone-3d.png" alt="">
+            <div>
+                <div class="qr-box"><i class="a"></i><i class="b"></i><i class="c"></i><i class="d"></i><div class="qr" id="qr"></div></div>
+                <p class="aponte">Aponte a <span>câmera</span></p>
+            </div>
+        </div>
+        <div class="passos">
+            <div class="passo"><em>1</em><b>Escaneie</b><span>o QR Code com a câmera do celular</span></div>
+            <div class="passo"><em>2</em><b>Escolha</b><span>o fone e o tempo: hora, semana ou mês</span></div>
+            <div class="passo"><em>3</em><b>Pague e treine</b><span>Pix ou cartão. Libera na hora</span></div>
+        </div>
+        <svg class="pulso" viewBox="0 0 560 40" preserveAspectRatio="none"><path d="M0 22h200l16-16 22 32 18-26 12 10h292" fill="none" stroke="#FACC15" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+        <div class="rodape">
+            <b>Seu treino não pode <span>parar.</span></b>
+            <small id="end"></small>
+        </div>
+    </div>
+    <script src="../frontend/vendor/qrcode.js"></script>
+    <script>
+        const ENDERECO = 'https://giovanilucas1.github.io/maisfones/';
+        const qr = qrcode(0, 'H');
+        qr.addData(ENDERECO);
+        qr.make();
+        document.getElementById('qr').innerHTML = qr.createSvgTag({ cellSize: 8, margin: 0, scalable: true });
+        document.getElementById('end').textContent = ENDERECO.replace(/^https:\/\//, '').replace(/\/$/, '');
+    </script>
+</body>
+</html>
