@@ -1,7 +1,7 @@
 /* Service worker do aluguel de fones.
    - Casca (HTML/CSS/JS/ícones) em cache: abre rápido e mostra a tela mesmo sem internet.
    - A API nunca é cacheada: disponibilidade e pagamento sempre vêm do servidor. */
-const VERSION = 'gympulse-v11';
+const VERSION = 'gympulse-v12';
 const at = (p) => new URL(p, self.location).href;
 const HOME = at('./');
 const SHELL = [
@@ -16,7 +16,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
     event.waitUntil(
         caches.keys()
-            .then((keys) => Promise.all(keys.filter((k) => k.startsWith('mais-fones-') && k !== VERSION).map((k) => caches.delete(k))))
+            .then((keys) => Promise.all(keys.filter((k) => (k.startsWith('mais-fones-') || k.startsWith('gympulse-')) && k !== VERSION).map((k) => caches.delete(k))))
             .then(() => self.clients.claim()),
     );
 });
@@ -52,4 +52,28 @@ self.addEventListener('fetch', (event) => {
             })
             .catch(() => caches.match(req)),
     );
+});
+
+// Notificações do aluguel ("faltam 10 min", "passou do horário")
+self.addEventListener('push', (event) => {
+    let msg = {};
+    try { msg = event.data.json(); } catch { msg = { titulo: 'GymPulse', corpo: event.data?.text() || '' }; }
+    event.waitUntil(self.registration.showNotification(msg.titulo || 'GymPulse', {
+        body: msg.corpo || '',
+        icon: at('icons/icon-192.png'),
+        badge: at('icons/icon-192.png'),
+        tag: msg.tag,
+        renotify: true,
+        vibrate: [120, 60, 120],
+        data: { url: new URL(msg.url || './', self.location).href },
+    }));
+});
+self.addEventListener('notificationclick', (event) => {
+    event.notification.close();
+    const url = event.notification.data?.url || HOME;
+    event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
+        const aberto = wins.find((w) => w.url.startsWith(HOME));
+        if (aberto) return aberto.navigate(url).then((w) => (w || aberto).focus());
+        return self.clients.openWindow(url);
+    }));
 });

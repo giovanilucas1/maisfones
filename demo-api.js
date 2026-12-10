@@ -95,6 +95,12 @@ window.DemoAPI = (() => {
     }
     const clienteView = (c) => ({ nome: c.nome, celular: c.celular, cpf: c.cpf, cartao: c.cartao_token ? { bandeira: c.cartao_bandeira, final: c.cartao_final } : null });
 
+    function evento(d, e) {
+        d.eventos ||= [];
+        d.evSeq = (d.evSeq || 0) + 1;
+        d.eventos.push({ ...e, seq: d.evSeq, em: iso() });
+        if (d.eventos.length > 50) d.eventos.shift();
+    }
     function confirmar(d, p) {
         if (p.status === 'pago') return;
         p.status = 'pago';
@@ -112,6 +118,7 @@ window.DemoAPI = (() => {
         } else if (p.tipo === 'multa') {
             a.multa_status = 'paga';
         }
+        evento(d, { tipo: 'pago', aluguel: a.id, pagamento: p.id, pagamento_tipo: p.tipo, valor_centavos: p.valor_centavos, fone: a.fone_id });
     }
     function cobrar(d, { a, tipo, metodo, valor, minutos = null, planoNome = null, cartaoToken = null }) {
         const p = { id: ++d.seq.pag, aluguel_id: a.id, tipo, metodo, valor_centavos: valor, minutos, plano_nome: planoNome, status: 'pendente', pix_copia_cola: null, expira_em: null, created_at: iso(), pago_em: null };
@@ -137,6 +144,7 @@ window.DemoAPI = (() => {
         if (a.status !== 'ativo') throw new ApiError(409, 'Esse aluguel não está em andamento');
         const { multa_centavos } = calcularMulta(d, a);
         Object.assign(a, { status: 'devolvido', devolvido_em: iso(), devolvido_por: por, multa_centavos, multa_status: multa_centavos > 0 ? 'pendente' : null });
+        evento(d, { tipo: 'devolvido', aluguel: a.id, fone: a.fone_id, por });
         d.pagamentos.forEach((p) => { if (p.aluguel_id === a.id && p.status === 'pendente' && p.tipo === 'renovacao') p.status = 'expirado'; });
         const c = d.clientes.find((x) => x.id === a.cliente_id);
         if (multa_centavos > 0 && c?.cartao_token) cobrar(d, { a, tipo: 'multa', metodo: 'cartao', valor: multa_centavos, cartaoToken: c.cartao_token });
@@ -180,7 +188,7 @@ window.DemoAPI = (() => {
             return fim({
                 fones: d.fones.filter((f) => f.ativo).sort((x, y) => x.ordem - y.ordem).map((f) => foneView(d, f)),
                 planos: d.planos.filter((p) => p.ativo).sort((x, y) => x.ordem - y.ordem).map(({ id, nome, minutos, preco_centavos }) => ({ id, nome, minutos, preco_centavos })),
-                ...d.config, teste: true, demo: true,
+                ...d.config, teste: true, demo: true, gateway: 'teste', multa_automatica: true, exige_email: false, reserva_min: RESERVA_MIN,
             });
         }
         if (R('GET', /^\/api\/fones\/eu$/)) {
@@ -376,6 +384,29 @@ window.DemoAPI = (() => {
             a.multa_status = 'dispensada';
             d.pagamentos.forEach((p) => { if (p.aluguel_id === a.id && p.status === 'pendente' && p.tipo === 'multa') p.status = 'expirado'; });
             return fim(aluguelView(d, a));
+        }
+        if (R('GET', /^\/api\/admin\/recepcao/)) {
+            const desde = Number(new URLSearchParams(path.split('?')[1] || '').get('desde')) || 0;
+            const primeiro = (cid) => (d.clientes.find((c) => c.id === cid)?.nome || '').split(/\s+/)[0];
+            const fones = d.fones.filter((x) => x.ativo).sort((x, y) => x.ordem - y.ordem).map((fone) => {
+                const oc = ocupacao(d, fone.id);
+                const m = oc ? calcularMulta(d, oc) : null;
+                return {
+                    ...foneView(d, fone),
+                    aluguel: oc ? { id: oc.id, status: oc.status, inicio: oc.inicio, fim: oc.fim, reservado_ate: oc.reservado_ate, plano_nome: oc.plano_nome, cliente: primeiro(oc.cliente_id), multa_centavos: m.multa_centavos, atraso_min: m.atraso_min } : null,
+                };
+            });
+            const nomeFone = (id) => { const x = d.fones.find((y) => y.id === id); return x ? `${x.marca} ${x.modelo}` : 'Fone'; };
+            const eventos = (d.eventos || []).filter((e) => e.seq > desde).map((e) => {
+                const a = d.alugueis.find((x) => x.id === e.aluguel);
+                return { ...e, fone_nome: nomeFone(e.fone), cliente: a ? primeiro(a.cliente_id) : '' };
+            });
+            const hoje = new Date().toDateString();
+            const hojeC = d.pagamentos.filter((p) => p.status === 'pago' && new Date(p.pago_em).toDateString() === hoje).reduce((t, p) => t + p.valor_centavos, 0);
+            return fim({ fones, eventos, seq: d.evSeq || 0, hoje_centavos: hojeC, ...d.config, teste: true, agora: iso() });
+        }
+        if (R('GET', /^\/api\/admin\/fones-sistema$/)) {
+            return fim({ gateway: 'teste', teste: true, app_url: null, webhook_url: null, webhook_assinado: false, reserva_min: RESERVA_MIN, multa_automatica: true, demo: true });
         }
         throw new ApiError(404, 'Rota da API não encontrada');
     }

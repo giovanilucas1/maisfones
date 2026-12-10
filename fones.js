@@ -254,10 +254,34 @@
         }
         return n.length >= 13 && sum % 10 === 0;
     }
+    // ----- Mercado Pago (SDK oficial, carregado só quando a pessoa escolhe cartão) -----
+    let mpSdk = null;
+    function mercadoPago() {
+        if (catalogo.gateway !== 'mercadopago') return Promise.resolve(null);
+        mpSdk ||= new Promise((resolve, reject) => {
+            const s = document.createElement('script');
+            s.src = 'https://sdk.mercadopago.com/js/v2';
+            s.onload = () => resolve(new window.MercadoPago(catalogo.mp_public_key, { locale: 'pt-BR' }));
+            s.onerror = () => { mpSdk = null; reject(new Error('Não consegui carregar o pagamento com cartão. Verifique a internet ou use Pix.')); };
+            document.head.appendChild(s);
+        });
+        return mpSdk;
+    }
+    const erroMP = (err) => {
+        const c = [].concat(err?.cause || err || [])[0];
+        const code = String(c?.code || '');
+        if (/E301|205/.test(code)) return 'Número do cartão inválido';
+        if (/E302|224/.test(code)) return 'Código de segurança (CVV) inválido';
+        if (/208|209|325|326/.test(code)) return 'Validade do cartão inválida';
+        if (/221|316/.test(code)) return 'Informe o nome impresso no cartão';
+        if (/214|324/.test(code)) return 'CPF inválido';
+        return c?.message || err?.message || 'Não consegui validar o cartão';
+    };
+
     /**
      * Transforma o cartão digitado em um token.
-     * PRODUÇÃO: trocar pelo SDK do gateway (Mercado Pago, Asaas...). O número vai direto
-     * do celular para o gateway e o nosso servidor só recebe o token e os 4 últimos dígitos.
+     * Mercado Pago: o número vai direto do celular para o Mercado Pago (SDK oficial);
+     * o nosso servidor só recebe o token de uso único, a bandeira e os 4 últimos dígitos.
      */
     async function tokenizarCartao(form) {
         const numero = digits($('[name=card_numero]', form).value);
@@ -269,6 +293,21 @@
         if (!(mm >= 1 && mm <= 12) || fimMes <= new Date()) throw new Error('Validade do cartão inválida');
         if (cvv.length < 3) throw new Error('Código de segurança (CVV) inválido');
         if (nome.length < 3) throw new Error('Informe o nome impresso no cartão');
+        const mp = await mercadoPago();
+        if (mp) {
+            const cpf = digits((form.cpf || $('[name=cpf]'))?.value || eu?.cliente?.cpf);
+            let tok;
+            try {
+                tok = await mp.createCardToken({
+                    cardNumber: numero, cardholderName: nome, cardExpirationMonth: pad(mm), cardExpirationYear: String(2000 + aa),
+                    securityCode: cvv, identificationType: 'CPF', identificationNumber: cpf,
+                });
+            } catch (err) { throw new Error(erroMP(err)); }
+            const pm = await mp.getPaymentMethods({ bin: numero.slice(0, 8) }).catch(() => null);
+            const metodo = pm?.results?.[0];
+            if (!metodo) throw new Error('Não reconhecemos a bandeira desse cartão');
+            return { token: tok.id, bandeira: metodo.name || bandeira(numero), final: numero.slice(-4), metodo_id: metodo.id, emissor_id: metodo.issuer?.id ?? null };
+        }
         const rand = crypto.getRandomValues(new Uint8Array(12)).reduce((s, b) => s + b.toString(16).padStart(2, '0'), '');
         return { token: `tok_teste_${rand}`, bandeira: bandeira(numero), final: numero.slice(-4) };
     }
@@ -284,6 +323,7 @@
                 ${salvo ? `<div class="saved-card" data-saved>
                     <span class="brand-tag">${esc(salvo.bandeira)}</span>
                     <div class="grow">•••• ${esc(salvo.final)}<div class="hint">Cartão salvo</div></div>
+                    ${salvo.id ? '<input class="input cvv-mini" name="card_cvv_salvo" inputmode="numeric" autocomplete="cc-csc" placeholder="CVV" maxlength="4" aria-label="Código de segurança">' : ''}
                     <button type="button" class="link-btn" data-new-card>Usar outro</button>
                 </div>` : ''}
                 <div data-new ${salvo ? 'hidden' : ''}>
@@ -298,7 +338,7 @@
                     <div class="field"><label>Nome impresso no cartão</label>
                         <input class="input" name="card_nome" autocomplete="cc-name" placeholder="Como está no cartão"></div>
                     <label class="check"><input type="checkbox" name="card_salvar" checked>
-                        <span>Salvar cartão para os próximos aluguéis e para cobrar atraso automaticamente</span></label>
+                        <span>${catalogo.multa_automatica ? "Salvar cartão para os próximos aluguéis e para cobrar atraso automaticamente" : "Salvar cartão para os próximos aluguéis (depois é só digitar o CVV)"}</span></label>
                 </div>
             </div>`;
     }
@@ -323,7 +363,17 @@
     async function readPay(form) {
         const metodo = $('[name=metodo]:checked', form).value;
         if (metodo === 'pix') return { metodo };
-        if ($('[data-saved]', form)) return { metodo }; // servidor usa o cartão salvo
+        if ($('[data-saved]', form)) {
+            const salvo = eu?.cliente?.cartao;
+            const mp = salvo?.id ? await mercadoPago() : null;
+            if (!mp) return { metodo, cartao: { salvo: true } }; // servidor usa o cartão salvo
+            const cvv = digits($('[name=card_cvv_salvo]', form)?.value);
+            if (cvv.length < 3) throw new Error('Digite o código de segurança (CVV) do cartão salvo');
+            try {
+                const tok = await mp.createCardToken({ cardId: salvo.id, securityCode: cvv });
+                return { metodo, cartao: { salvo: true, token: tok.id } };
+            } catch (err) { throw new Error(erroMP(err)); }
+        }
         const cartao = await tokenizarCartao(form);
         cartao.salvar = $('[name=card_salvar]', form).checked;
         return { metodo, cartao };
@@ -485,6 +535,9 @@
                     <div class="field"><label>CPF</label>
                         <input class="input" name="cpf" inputmode="numeric" placeholder="000.000.000-00" value="${esc(maskCpf(c?.cpf))}" required></div>
                 </div>
+                <div class="field"><label>E-mail ${catalogo.exige_email ? '' : '<span class="opt">(opcional)</span>'}</label>
+                    <input class="input" name="email" type="email" inputmode="email" autocomplete="email" placeholder="voce@email.com" value="${esc(c?.email)}" ${catalogo.exige_email ? 'required' : ''}>
+                    <span class="hint">O comprovante do pagamento vai para ele.</span></div>
 
                 <div class="section-label"><span class="step">3</span> Pagamento</div>
                 ${payFieldsHtml()}
@@ -510,7 +563,7 @@
             $('[data-sum-total]', form).textContent = p ? money(p.preco_centavos) : '—';
             const cartao = $('[name=metodo]:checked', form).value === 'cartao';
             $('[data-pay]', form).textContent = p ? `${cartao ? 'Pagar' : 'Gerar Pix de'} ${money(p.preco_centavos)}` : 'Escolha um plano';
-            $('[data-multa-card]', form).textContent = cartao || eu?.cliente?.cartao ? ', cobrado no cartão salvo' : '';
+            $('[data-multa-card]', form).textContent = catalogo.multa_automatica && (cartao || eu?.cliente?.cartao) ? ', cobrado no cartão salvo' : '';
         };
         $$('[name=plano]', form).forEach((r) => r.addEventListener('change', atualizar));
         form.addEventListener('paychange', atualizar);
@@ -524,13 +577,14 @@
             busy(btn, 'Processando...', async () => {
                 const p = planoSelecionado(form);
                 if (!p) throw new Error('Escolha um plano');
+                if (catalogo.exige_email && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(form.email.value.trim())) throw new Error('Informe um e-mail válido');
                 const pay = await readPay(form);
                 let r;
                 try {
                     r = await api('fones/alugar', {
                         method: 'POST',
                         body: {
-                            fone_id: f.id, plano_id: p.id, nome: form.nome.value, celular: form.celular.value, cpf: form.cpf.value, ...pay,
+                            fone_id: f.id, plano_id: p.id, nome: form.nome.value, celular: form.celular.value, cpf: form.cpf.value, email: form.email.value, ...pay,
                         },
                     });
                 } catch (err) {
@@ -562,6 +616,7 @@
         const { pagamento: p, aluguel: a } = data;
         if (p.status === 'pago') return pagamentoConfirmado(p, a);
 
+        if (p.metodo === 'cartao') return telaAnalise(p, a);
         const expirado = p.status !== 'pendente';
         const titulo = { aluguel: 'Aluguel', renovacao: 'Mais tempo', multa: 'Multa de atraso' }[p.tipo];
         root.innerHTML = `<div class="shell">
@@ -630,6 +685,30 @@
         }, 3000);
     }
 
+    /** Cartão que o banco ainda está analisando: espera a resposta sozinho. */
+    function telaAnalise(p, a) {
+        const recusado = p.status !== 'pendente';
+        root.innerHTML = `<div class="shell">
+            ${topbar('#/')}
+            <h1 class="page-title">${recusado ? 'Pagamento' : 'Analisando'}<span class="accent">${recusado ? 'recusado' : 'seu cartão'}</span></h1>
+            <p class="page-sub">${esc(a.fone?.marca)} ${esc(a.fone?.modelo)} · ${money(p.valor_centavos)}</p>
+            ${recusado ? `<div class="notice bad">O banco não aprovou esse pagamento. Tente de novo com Pix ou outro cartão.</div>
+                <button class="btn btn-primary btn-block" style="margin-top:1rem" data-go="#/">Voltar aos fones</button>`
+                : `<div class="pix-box"><div class="waiting" style="margin-top:0"><span class="spinner"></span> O banco está conferindo o pagamento…</div>
+                <p class="hint" style="margin-top:0.6rem">Costuma levar menos de 1 minuto. Pode deixar esta tela aberta: libera sozinho.</p></div>`}
+        </div>`;
+        if (recusado) return;
+        const rota = location.hash;
+        pollTimer = setInterval(async () => {
+            if (location.hash !== rota || document.hidden) return;
+            try {
+                const r = await api(`fones/pagamentos/${p.id}`);
+                if (r.pagamento.status === 'pago') pagamentoConfirmado(r.pagamento, r.aluguel);
+                else if (r.pagamento.status !== 'pendente') render();
+            } catch { /* tenta de novo */ }
+        }, 4000);
+    }
+
     async function pagamentoConfirmado(p, a) {
         stopPoll();
         vibrar();
@@ -691,8 +770,14 @@
                 <button class="btn btn-primary" id="renew">+ Tempo</button>
                 <button class="btn btn-ghost" id="giveBack">Devolvi</button>
             </div>
+            ${avisoPushHtml()}
             <p class="hint" style="margin-top:1rem;text-align:center">Passou do horário: ${multaInfo()}.<br>Deixe esta tela salva: é aqui que você vê quanto tempo falta.</p>
         </div>`;
+        $('#pushOn')?.addEventListener('click', (e) => {
+            const el = e.currentTarget;
+            el.disabled = true;
+            ativarAvisos().then(() => el.remove()).catch((err) => { el.disabled = false; toast(err.message, 'error'); });
+        });
 
         const tickCard = () => {
             const rest = Date.parse(a.fim) - Date.now();
@@ -718,6 +803,33 @@
 
         $('#renew').addEventListener('click', () => sheetRenovar(a));
         $('#giveBack').addEventListener('click', () => sheetDevolver(a));
+    }
+
+    // ==================== Notificações ====================
+    const pushSuportado = () => !window.DemoAPI?.ativo && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+    const ehIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
+    function avisoPushHtml() {
+        if (window.DemoAPI?.ativo || eu?.push) return '';
+        if (!pushSuportado()) {
+            return ehIOS() ? '<div class="push-card"><b>🔔 Quer ser avisado antes de acabar?</b><span>No iPhone: toque em Compartilhar → <b>Adicionar à Tela de Início</b> e abra o GymPulse por lá.</span></div>' : '';
+        }
+        if (Notification.permission === 'denied') return '';
+        return `<button class="push-card" id="pushOn"><b>🔔 Me avise antes de acabar</b><span>Mandamos uma notificação 10 min antes e se passar do horário. Funciona com o app fechado.</span></button>`;
+    }
+    function chaveBytes(b64) {
+        const pad64 = '='.repeat((4 - (b64.length % 4)) % 4);
+        const raw = atob((b64 + pad64).replace(/-/g, '+').replace(/_/g, '/'));
+        return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+    }
+    async function ativarAvisos() {
+        const perm = await Notification.requestPermission();
+        if (perm !== 'granted') throw new Error('Notificações bloqueadas. Libere nas configurações do navegador.');
+        const reg = await navigator.serviceWorker.ready;
+        const { chave } = await api('fones/push/chave');
+        const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chaveBytes(chave) });
+        const r = await api('fones/push', { method: 'POST', body: sub.toJSON() });
+        if (eu) eu.push = true;
+        toast(r.message, 'ok');
     }
 
     // ==================== Sheets ====================
@@ -752,7 +864,7 @@
         const sheet = openSheet(`<h3>Devolver o fone</h3>
             <p class="hint" style="margin-bottom:1rem">Entregue o <b>${esc(a.fone?.marca)} ${esc(a.fone?.modelo)}</b> na recepção e confirme.
             ${rest > 0 ? 'O tempo que sobrou não é devolvido.' : ''}</p>
-            ${multa ? `<div class="notice bad">Atraso de ${atrasoMin} min: multa de ${money(multa)}${eu?.cliente?.cartao ? ', cobrada no cartão salvo' : ', paga em seguida no Pix ou cartão'}.</div>` : ''}
+            ${multa ? `<div class="notice bad">Atraso de ${atrasoMin} min: multa de ${money(multa)}${catalogo.multa_automatica && eu?.cliente?.cartao ? ', cobrada no cartão salvo' : ', paga em seguida no Pix ou cartão'}.</div>` : ''}
             <button class="btn btn-primary btn-block" style="margin-top:1rem" id="confirmBack">Já devolvi o fone</button>
             <button class="btn btn-ghost btn-block" style="margin-top:0.5rem" data-close>Ainda não</button>`);
         $('[data-close]', sheet).addEventListener('click', closeSheet);
