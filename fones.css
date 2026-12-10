@@ -107,7 +107,7 @@ img { display: block; max-width: 100%; }
 .hero-sub { color: #B5B5B5; max-width: 420px; font-size: 1.08rem; line-height: 1.55; animation: rise 0.9s 0.2s var(--ease) both; }
 .hero-sub b { color: var(--text); }
 .hero-cta { margin-top: 1.5rem; padding: 1rem 1.8rem; border-radius: 12px; box-shadow: 0 0 40px -6px rgba(250, 204, 21, 0.55); font-size: 1.25rem; animation: rise 0.9s 0.28s var(--ease) both; }
-.hero-3d { height: 290px; margin: 2.6rem -1.1rem -0.2rem; width: calc(100% + 2.2rem); }
+.stage-3d.hero-3d { height: 290px; margin: 2.6rem -1.1rem -0.2rem; width: calc(100% + 2.2rem); }
 .hero-3d::before { content: ''; position: absolute; left: 50%; top: 55%; width: 240px; height: 240px; translate: -50% -50%; border-radius: 50%; background: radial-gradient(circle, rgba(250, 204, 21, 0.2), transparent 65%); z-index: -1; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes rise { from { opacity: 0; transform: translateY(18px) scale(0.98); } }

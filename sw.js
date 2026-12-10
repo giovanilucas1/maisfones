@@ -1,7 +1,7 @@
 /* Service worker do aluguel de fones.
    - Casca (HTML/CSS/JS/ícones) em cache: abre rápido e mostra a tela mesmo sem internet.
    - A API nunca é cacheada: disponibilidade e pagamento sempre vêm do servidor. */
-const VERSION = 'gympulse-v10';
+const VERSION = 'gympulse-v11';
 const at = (p) => new URL(p, self.location).href;
 const HOME = at('./');
 const SHELL = [
