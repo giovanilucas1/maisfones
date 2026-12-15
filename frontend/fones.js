@@ -222,6 +222,7 @@
     let catalogo = null;   // { fones, planos, multa_hora_centavos, tolerancia_min, teste }
     let eu = null;         // { cliente, alugueis } — null se ainda não alugou neste celular
     let pollTimer = null;
+    let avisoQr = null;    // QR lido com código que não está para alugar: aparece uma vez na tela inicial
     const avisados = new Set();
 
     async function carregarCatalogo() { catalogo = await api('fones/catalogo'); }
@@ -421,6 +422,7 @@
 
             ${abertos.length ? `<div class="section-label">Seu aluguel</div>${abertos.map(miniRent).join('')}` : ''}
 
+            ${avisoQr ? `<div class="notice bad" id="avisoQr" style="margin-top:1.4rem">${esc(avisoQr)}</div>` : ''}
             <div class="section-label" id="escolha">Escolha seu fone</div>
             <div class="fone-grid">
                 ${catalogo.fones.length ? catalogo.fones.map((f, i) => {
@@ -1038,13 +1040,22 @@
             const f = catalogo.fones.find((x) => x.codigo.toUpperCase() === codigo.toUpperCase());
             const meu = f && meusAbertos().find((a) => a.fone?.id === f.id && a.status !== 'devolvido');
             history.replaceState(null, '', location.pathname + (meu ? `#/aluguel/${meu.id}` : f ? `#/fone/${f.id}` : '#/'));
-            if (!f) toast('Esse QR não corresponde a nenhum fone ativo.', 'error');
+            if (!f) {
+                const cod = codigo.trim().toUpperCase().slice(0, 20);
+                avisoQr = catalogo.fones.length
+                    ? `O fone ${cod} não está disponível para aluguel (código não encontrado ou fora de uso). Escolha um dos fones abaixo.`
+                    : `O fone ${cod} não está disponível para aluguel. Nenhum fone cadastrado ainda: fale com a recepção.`;
+            }
         } else if (!location.hash) {
             // tem aluguel rolando? abre direto nele
             const ativo = meusAbertos().find((a) => a.status === 'ativo');
             if (ativo) history.replaceState(null, '', `#/aluguel/${ativo.id}`);
         }
         render();
+        if (avisoQr) {
+            avisoQr = null; // só na primeira tela
+            setTimeout(() => $('#avisoQr')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 400);
+        }
         setTimeout(() => $('#splash').classList.add('out'), 250);
 
         // atualiza a cada 30 s (disponibilidade, renovação feita em outro aparelho etc.)
