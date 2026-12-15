@@ -15,8 +15,9 @@ try { process.loadEnvFile(path.join(ROOT, '.env')); } catch { /* .env é opciona
 // ==================== CONFIG ====================
 const PORT = Number(process.env.PORT) || 5070; // 5060 é bloqueada pelos navegadores
 const TZ = process.env.TZ_LOCAL || 'America/Sao_Paulo';
-const DATA_DIR = path.join(ROOT, 'data');
-const UPLOADS_DIR = path.join(ROOT, 'uploads');
+// DATA_DIR / UPLOADS_DIR: aponte para uma pasta fora da pasta do deploy (ex.: Hostinger), senão os dados somem a cada publicação
+const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(ROOT, 'data');
+const UPLOADS_DIR = process.env.UPLOADS_DIR ? path.resolve(process.env.UPLOADS_DIR) : path.join(ROOT, 'uploads');
 const FRONTEND_DIR = path.join(ROOT, '..', 'frontend');
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
