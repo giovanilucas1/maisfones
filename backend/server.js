@@ -19,7 +19,11 @@ app.use(express.json({ limit: '1mb' }));
 // ==================== API ====================
 require('./src/routes/auth')(app);
 require('./src/routes/fones')(app);
-app.get('/api/health', (req, res) => res.json({ ok: true, pagamento: require('./src/pagamento').nome, hora: new Date().toISOString() }));
+// Endereço público do app (APP_URL). Os QRs do painel e da recepção apontam sempre para ele,
+// mesmo que o painel tenha sido aberto por outro endereço.
+const appUrl = () => (process.env.APP_URL || '').trim().replace(/\/+$/, '') || null;
+app.get('/api/app', (req, res) => res.json({ app_url: appUrl() }));
+app.get('/api/health', (req, res) => res.json({ ok: true, pagamento: require('./src/pagamento').nome, app_url: appUrl(), hora: new Date().toISOString() }));
 app.use('/api', (req, res) => res.status(404).json({ message: 'Rota da API não encontrada' }));
 
 // ==================== ARQUIVOS ESTÁTICOS ====================

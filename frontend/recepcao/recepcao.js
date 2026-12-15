@@ -104,7 +104,7 @@
     function desenhar() {
         const g = $('#grade');
         g.classList.toggle('poucos', dados.fones.length > 0 && dados.fones.length <= 4);
-        g.innerHTML = dados.fones.length ? dados.fones.map(tileHtml).join('') : '<p class="sub">Nenhum fone ativo. Cadastre no painel.</p>';
+        g.innerHTML = dados.fones.length ? dados.fones.map(tileHtml).join('') : '<p class="sub vazio">Nenhum fone cadastrado ainda.<br><a class="link" href="../admin/" target="_blank" rel="noopener">Cadastre os fones no painel →</a></p>';
         primeiro = false;
         const livres = dados.fones.filter((f) => !f.aluguel).length;
         $('#kLivres').textContent = livres;
@@ -267,8 +267,13 @@
         $('#gateLogin').hidden = false;
     }
 
-    function desenharQr() {
-        const url = new URL('../', location.href).href.replace(/\/?$/, '/');
+    // QR do balcão: aponta para o endereço público (APP_URL do servidor); sem ele, para este mesmo servidor
+    async function desenharQr() {
+        let url = new URL('../', location.href).href.replace(/\/?$/, '/');
+        try {
+            const r = await api('/api/app');
+            if (r.app_url) url = `${r.app_url.replace(/\/+$/, '')}/`;
+        } catch { /* usa o endereço local */ }
         const qr = window.qrcode(0, 'M');
         qr.addData(url);
         qr.make();

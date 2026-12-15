@@ -405,6 +405,7 @@ window.DemoAPI = (() => {
             const hojeC = d.pagamentos.filter((p) => p.status === 'pago' && new Date(p.pago_em).toDateString() === hoje).reduce((t, p) => t + p.valor_centavos, 0);
             return fim({ fones, eventos, seq: d.evSeq || 0, hoje_centavos: hojeC, ...d.config, teste: true, agora: iso() });
         }
+        if (R('GET', /^\/api\/app$/)) return fim({ app_url: null }); // demo: os QRs usam o endereço da própria página
         if (R('GET', /^\/api\/admin\/fones-sistema$/)) {
             return fim({ gateway: 'teste', teste: true, app_url: null, webhook_url: null, webhook_assinado: false, reserva_min: RESERVA_MIN, multa_automatica: true, demo: true });
         }

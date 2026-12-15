@@ -138,3 +138,4 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .grade.poucos .tile .modelo { font-size: clamp(30px, 2.8vw, 56px); }
 .grade.poucos .tile .tempo { font-size: clamp(56px, 5.6vw, 120px); }
 @media (max-width: 900px) { .grade.poucos .tile { min-height: 0; } .grade.poucos .tile .foto, .grade.poucos .tile .foto img { height: 22vh; } }
+.grade .vazio { grid-column: 1 / -1; text-align: center; font-size: clamp(16px, 1.4vw, 26px); padding: 4vw 0; }

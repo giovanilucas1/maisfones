@@ -128,7 +128,18 @@
         const txt = d ? `${d}d ${pad2(h)}h${pad2(m)}` : `${pad2(h)}:${pad2(m)}:${pad2(s % 60)}`;
         return ms < 0 ? `atrasado ${txt}` : `faltam ${txt}`;
     };
-    const foneUrl = (codigo) => new URL(`../?f=${encodeURIComponent(codigo)}`, location.href.split(/[?#]/)[0]).href;
+    // Endereço público do app (APP_URL do servidor). Os QRs apontam sempre para ele, mesmo que o
+    // painel tenha sido aberto por outro endereço. Sem APP_URL (demo, teste local), usa o endereço desta página.
+    let appBasePromise = null;
+    function appBase() {
+        const local = () => new URL('../', location.href.split(/[?#]/)[0]).href;
+        appBasePromise ||= api('/api/app')
+            .then((r) => (r.app_url ? `${r.app_url.replace(/\/+$/, '')}/` : local()))
+            .catch(() => { appBasePromise = null; return local(); });
+        return appBasePromise;
+    }
+    const foneUrl = (base, codigo) => `${base}?f=${encodeURIComponent(codigo)}`;
+    const hostDe = (base) => new URL(base).host + new URL(base).pathname.replace(/\/$/, '');
     const foneThumb = (f) => `<div class="item-thumb">${f?.foto_url ? `<img src="${escapeHtml(f.foto_url)}" alt="" loading="lazy">` : '🎧'}</div>`;
 
     // ----- Aluguéis -----
@@ -139,7 +150,12 @@
         const list = $('#rentList');
         const abertos = rentals.filter((a) => a.status !== 'devolvido' || a.multa_status === 'pendente').length;
         $('#rentCount').textContent = abertos ? `${abertos} em aberto` : '';
-        if (!rentals.length) { list.innerHTML = '<p class="empty">Nenhum aluguel ainda.</p>'; return; }
+        if (!rentals.length) {
+            list.innerHTML = fones.length ? '<p class="empty">Nenhum aluguel ainda.</p>'
+                : `<div class="empty"><b>Nenhum fone cadastrado ainda.</b><br>Cadastre os fones da academia para começar a alugar.<br>
+                    <button class="btn btn-primary btn-sm" data-action="cadastrar" style="margin-top:0.9rem">+ Cadastrar fones</button></div>`;
+            return;
+        }
         list.innerHTML = rentals.map((a) => {
             const late = a.status === 'ativo' && Date.parse(a.fim) < Date.now();
             const [label, cls] = RENT_STATUS[a.status] || [a.status, 'off'];
@@ -205,8 +221,9 @@
     async function loadRentals() {
         loadSistema();
         try {
-            const data = await api('/api/admin/fones-alugueis');
+            const [data, lista] = await Promise.all([api('/api/admin/fones-alugueis'), api('/api/admin/fones')]);
             rentals = data.alugueis;
+            fones = lista;
             renderStats(data.resumo, data.teste);
             renderRentals();
         } catch (err) {
@@ -217,6 +234,7 @@
     $('#rentList').addEventListener('click', (e) => {
         const btn = e.target.closest('button[data-action]');
         if (!btn) return;
+        if (btn.dataset.action === 'cadastrar') { switchTab('fones'); irParaCadastro(); return; }
         const a = rentals.find((x) => x.id === Number(btn.dataset.id));
         if (!a) return;
         if (btn.dataset.action === 'back') {
@@ -298,7 +316,12 @@
     function renderFones() {
         const list = $('#foneList');
         $('#foneCount').textContent = fones.length ? `${fones.length}` : '';
-        if (!fones.length) { list.innerHTML = '<p class="empty">Nenhum fone cadastrado.</p>'; return; }
+        if (!fones.length) {
+            list.innerHTML = `<div class="empty"><b>Nenhum fone cadastrado ainda.</b><br>
+                Cadastre cada fone com um código (ex.: FONE01) e imprima o QR para colar nele.<br>
+                <button class="btn btn-primary btn-sm" data-action="novo" style="margin-top:0.9rem">+ Cadastrar o primeiro fone</button></div>`;
+            return;
+        }
         list.innerHTML = fones.map((f) => `
             <div class="item-card ${f.ativo ? '' : 'inactive'} ${editingFone?.id === f.id ? 'editing' : ''}">
                 ${foneThumb(f)}
@@ -358,10 +381,11 @@
     $('#foneList').addEventListener('click', (e) => {
         const btn = e.target.closest('button[data-action]');
         if (!btn) return;
+        if (btn.dataset.action === 'novo') return irParaCadastro();
         const f = fones.find((x) => x.id === Number(btn.dataset.id));
         if (!f) return;
         if (btn.dataset.action === 'edit') return editFone(f.id);
-        if (btn.dataset.action === 'qr') return printFoneQrs([f]);
+        if (btn.dataset.action === 'qr') return abrirQr(f);
         if (btn.dataset.action === 'toggle') {
             return withButton(btn, '...', async () => {
                 await api(`/api/admin/fones/${f.id}`, { method: 'PUT', body: { ativo: f.ativo ? 0 : 1 } });
@@ -379,16 +403,90 @@
         }
     });
 
-    function printFoneQrs(list) {
+    function irParaCadastro() {
+        resetFoneForm();
+        fForm.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        $('#foneMarca').focus();
+    }
+
+    // ----- QR de cada fone: ver, baixar (PNG/SVG) e imprimir etiqueta -----
+    function baixar(nome, blob) {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = nome;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    }
+    function qrPng(text, px = 1024) {
+        const qr = window.qrcode(0, 'M');
+        qr.addData(text);
+        qr.make();
+        const n = qr.getModuleCount();
+        const margem = 4;
+        const cel = Math.floor(px / (n + margem * 2));
+        const lado = cel * (n + margem * 2);
+        const c = document.createElement('canvas');
+        c.width = c.height = lado;
+        const g = c.getContext('2d');
+        g.fillStyle = '#fff';
+        g.fillRect(0, 0, lado, lado);
+        g.fillStyle = '#000';
+        for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (qr.isDark(r, k)) g.fillRect((k + margem) * cel, (r + margem) * cel, cel, cel);
+        return new Promise((res) => c.toBlob(res, 'image/png'));
+    }
+
+    async function abrirQr(f) {
+        const base = await appBase();
+        const url = foneUrl(base, f.codigo);
+        const m = document.createElement('div');
+        m.className = 'qr-modal';
+        m.innerHTML = `<div class="qr-modal-box" role="dialog" aria-modal="true" aria-label="QR do fone ${escapeHtml(f.codigo)}">
+                <button class="qr-close" data-q="fechar" aria-label="Fechar">✕</button>
+                <h3>${escapeHtml(f.marca)} ${escapeHtml(f.modelo)}</h3>
+                <div class="qr-code-big">${escapeHtml(f.codigo)}</div>
+                <div class="qr-img">${qrSvg(url)}</div>
+                <a class="qr-url" href="${escapeHtml(url)}" target="_blank" rel="noopener">${escapeHtml(url)}</a>
+                ${f.ativo ? '' : '<p class="qr-warn">Este fone está fora de uso: o QR abre o app, mas ele não aparece para alugar.</p>'}
+                <div class="qr-actions">
+                    <button class="btn btn-primary btn-sm" data-q="etiqueta">🖨 Imprimir etiqueta</button>
+                    <button class="btn btn-ghost btn-sm" data-q="png">Baixar PNG</button>
+                    <button class="btn btn-ghost btn-sm" data-q="svg">Baixar SVG</button>
+                    <button class="btn btn-ghost btn-sm" data-q="copiar">Copiar link</button>
+                </div>
+            </div>`;
+        const fechar = () => { m.remove(); document.removeEventListener('keydown', esc); };
+        const esc = (e) => { if (e.key === 'Escape') fechar(); };
+        document.addEventListener('keydown', esc);
+        m.addEventListener('click', async (e) => {
+            if (e.target === m) return fechar();
+            const q = e.target.closest('[data-q]')?.dataset.q;
+            if (q === 'fechar') fechar();
+            if (q === 'etiqueta') printFoneQrs([f]);
+            if (q === 'svg') baixar(`qr-${f.codigo}.svg`, new Blob([qrSvg(url)], { type: 'image/svg+xml' }));
+            if (q === 'png') baixar(`qr-${f.codigo}.png`, await qrPng(url));
+            if (q === 'copiar') {
+                try { await navigator.clipboard.writeText(url); toast('Link copiado'); } catch { toast('Copie manualmente', 'error'); }
+            }
+        });
+        document.body.appendChild(m);
+        m.querySelector('[data-q="etiqueta"]').focus();
+    }
+
+    async function printFoneQrs(list) {
         if (!list.length) { toast('Nenhum fone em uso para imprimir', 'error'); return; }
         const w = window.open('', '_blank');
         if (!w) { toast('Libere pop-ups para imprimir', 'error'); return; }
+        const base = await appBase();
+        const host = escapeHtml(hostDe(base));
         const logo = new URL('../img/logo.svg', location.href).href;
         const labels = list.map((f) => `<div class="label">
                 <div class="head"><img src="${logo}" alt=""><div><b>GYMPULSE</b><small>Alugue este fone</small></div></div>
-                <div class="qr">${qrSvg(foneUrl(f.codigo))}</div>
+                <div class="qr">${qrSvg(foneUrl(base, f.codigo))}</div>
                 <div class="name">${escapeHtml(f.marca)} ${escapeHtml(f.modelo)}</div>
                 <div class="code">${escapeHtml(f.codigo)}</div>
+                <div class="host">${host}</div>
                 <p>Aponte a câmera · escolha o tempo · pague no Pix ou cartão</p>
             </div>`).join('');
         w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>QR dos fones - GymPulse</title>
@@ -405,6 +503,7 @@
                 .qr svg { width: 100%; height: auto; display: block; }
                 .name { font-weight: bold; font-size: 13px; margin-top: 1mm; }
                 .code { font-size: 18px; font-weight: 900; letter-spacing: 2px; }
+                .host { font-size: 12px; font-weight: bold; }
                 p { font-size: 9px; color: #555; margin-top: 1mm; }
             </style></head><body><div class="grid">${labels}</div>
             <script>window.onload = () => setTimeout(() => window.print(), 300);<\/script></body></html>`);
