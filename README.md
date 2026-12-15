@@ -30,6 +30,8 @@ Sem as chaves do Mercado Pago, roda em **modo teste**: o Pix é fictício (botã
 
 No primeiro start o servidor cria o usuário `admin` do painel e mostra a senha no terminal (ou usa `ADMIN_PASSWORD`). Troque depois em **Minha conta**.
 
+O sistema começa **sem fones**: cadastre cada um no painel, em **Fones e QR**, e imprima a etiqueta com o QR dele (botão **QR** do fone, ou **Imprimir todos os QRs** para uma folha A4). Os planos 1 hora, Semana e Mês vêm prontos e podem ser ajustados.
+
 ## Colocar no ar (produção)
 
 1. **Servidor 24 h com Node 22.13+** (Render, Railway, Fly, uma VPS...). Tem um `Dockerfile` na raiz. Precisa de **disco persistente** em `backend/data` (banco) e `backend/uploads` (fotos e modelos 3D), senão os dados somem a cada deploy.
@@ -41,12 +43,12 @@ No primeiro start o servidor cria o usuário `admin` do painel e mostra a senha 
 4. **Variáveis** (veja `backend/.env.example`): `APP_URL`, `ADMIN_PASSWORD`, `PAGAMENTO=mercadopago`, `MP_ACCESS_TOKEN`, `MP_PUBLIC_KEY`, `MP_WEBHOOK_SECRET`, `TRUST_PROXY=1`.
 5. Abra o painel: o quadro **Mercado Pago conectado** mostra se está tudo certo e o endereço do webhook para copiar.
 6. Faça um aluguel real de R$ 1,00 (crie um plano de teste no painel) e confira que libera e aparece na Recepção ao vivo. Depois apague o plano.
-7. **Placa:** gere de novo com o domínio (troque `ENDERECO` em `placa/placa.html`, abra no navegador e salve como PDF em A5).
+7. **Placa:** `placa/placa-recepcao.pdf` (A5) e `placa/placa-recepcao.png` já apontam para `https://gympulse.net/`. Se o domínio mudar, troque `ENDERECO` em `placa/placa.html`, abra no navegador e salve como PDF em A5.
 8. **Backup:** copie `backend/data/fones.db` todo dia (é um arquivo só).
 
 | Variável | Para quê |
 |---|---|
-| `APP_URL` | endereço público com https (webhook e notificações) |
+| `APP_URL` | endereço público com https (QRs dos fones e da recepção, webhook e notificações) |
 | `ADMIN_USER` / `ADMIN_PASSWORD` | primeiro acesso ao painel |
 | `PAGAMENTO` | `mercadopago` ou `teste` (sem chave = teste) |
 | `MP_ACCESS_TOKEN` / `MP_PUBLIC_KEY` | credenciais de produção do Mercado Pago |
