@@ -362,3 +362,6 @@ input[type="color"] { width: 100%; height: 44px; padding: 4px; background: var(-
 .qr-url { display: block; font-size: 0.85rem; color: var(--text-muted); word-break: break-all; }
 .qr-warn { margin-top: 0.6rem; font-size: 0.85rem; color: #ff8589; }
 .qr-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; margin-top: 1rem; }
+.qr-opcoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; margin-bottom: 1.25rem; }
+.qr-opcao { display: flex; flex-direction: column; gap: 0.4rem; align-items: flex-start; padding: 1rem; border-radius: 12px; background: var(--bg-card); border: 1px solid var(--border); }
+.qr-opcao span { font-size: 0.85rem; color: var(--text-muted); flex: 1; }

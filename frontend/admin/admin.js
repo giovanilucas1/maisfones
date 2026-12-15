@@ -437,20 +437,19 @@
         return new Promise((res) => c.toBlob(res, 'image/png'));
     }
 
-    async function abrirQr(f) {
-        const base = await appBase();
-        const url = foneUrl(base, f.codigo);
+    /** Janela do QR: ver, imprimir, baixar PNG/SVG e copiar o link. */
+    function janelaQr({ titulo, destaque, url, arquivo, aviso = '', imprimirLabel, imprimir }) {
         const m = document.createElement('div');
         m.className = 'qr-modal';
-        m.innerHTML = `<div class="qr-modal-box" role="dialog" aria-modal="true" aria-label="QR do fone ${escapeHtml(f.codigo)}">
+        m.innerHTML = `<div class="qr-modal-box" role="dialog" aria-modal="true" aria-label="${escapeHtml(titulo)}">
                 <button class="qr-close" data-q="fechar" aria-label="Fechar">✕</button>
-                <h3>${escapeHtml(f.marca)} ${escapeHtml(f.modelo)}</h3>
-                <div class="qr-code-big">${escapeHtml(f.codigo)}</div>
+                <h3>${escapeHtml(titulo)}</h3>
+                <div class="qr-code-big">${escapeHtml(destaque)}</div>
                 <div class="qr-img">${qrSvg(url)}</div>
                 <a class="qr-url" href="${escapeHtml(url)}" target="_blank" rel="noopener">${escapeHtml(url)}</a>
-                ${f.ativo ? '' : '<p class="qr-warn">Este fone está fora de uso: o QR abre o app, mas ele não aparece para alugar.</p>'}
+                ${aviso ? `<p class="qr-warn">${escapeHtml(aviso)}</p>` : ''}
                 <div class="qr-actions">
-                    <button class="btn btn-primary btn-sm" data-q="etiqueta">🖨 Imprimir etiqueta</button>
+                    <button class="btn btn-primary btn-sm" data-q="imprimir">🖨 ${escapeHtml(imprimirLabel)}</button>
                     <button class="btn btn-ghost btn-sm" data-q="png">Baixar PNG</button>
                     <button class="btn btn-ghost btn-sm" data-q="svg">Baixar SVG</button>
                     <button class="btn btn-ghost btn-sm" data-q="copiar">Copiar link</button>
@@ -463,15 +462,63 @@
             if (e.target === m) return fechar();
             const q = e.target.closest('[data-q]')?.dataset.q;
             if (q === 'fechar') fechar();
-            if (q === 'etiqueta') printFoneQrs([f]);
-            if (q === 'svg') baixar(`qr-${f.codigo}.svg`, new Blob([qrSvg(url)], { type: 'image/svg+xml' }));
-            if (q === 'png') baixar(`qr-${f.codigo}.png`, await qrPng(url));
+            if (q === 'imprimir') imprimir();
+            if (q === 'svg') baixar(`${arquivo}.svg`, new Blob([qrSvg(url)], { type: 'image/svg+xml' }));
+            if (q === 'png') baixar(`${arquivo}.png`, await qrPng(url));
             if (q === 'copiar') {
                 try { await navigator.clipboard.writeText(url); toast('Link copiado'); } catch { toast('Copie manualmente', 'error'); }
             }
         });
         document.body.appendChild(m);
-        m.querySelector('[data-q="etiqueta"]').focus();
+        m.querySelector('[data-q="imprimir"]').focus();
+    }
+
+    // QR de um fone: abre direto nele
+    async function abrirQr(f) {
+        const base = await appBase();
+        janelaQr({
+            titulo: `${f.marca} ${f.modelo}`, destaque: f.codigo, url: foneUrl(base, f.codigo), arquivo: `qr-${f.codigo}`,
+            aviso: f.ativo ? '' : 'Este fone está fora de uso: o QR abre o app, mas ele não aparece para alugar.',
+            imprimirLabel: 'Imprimir etiqueta', imprimir: () => printFoneQrs([f]),
+        });
+    }
+
+    // QR do site: abre a página inicial e a pessoa escolhe o fone (placa do balcão, espelho, catraca...)
+    async function abrirQrSite() {
+        const base = await appBase();
+        janelaQr({
+            titulo: 'Site GymPulse: página inicial', destaque: hostDe(base), url: base, arquivo: 'qr-gympulse-site',
+            imprimirLabel: 'Imprimir cartaz', imprimir: printSiteQr,
+        });
+    }
+
+    async function printSiteQr() {
+        const w = window.open('', '_blank');
+        if (!w) { toast('Libere pop-ups para imprimir', 'error'); return; }
+        const base = await appBase();
+        const logo = new URL('../img/logo.svg', location.href).href;
+        w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>QR do site - GymPulse</title>
+            <style>
+                @page { size: A5; margin: 10mm; }
+                * { box-sizing: border-box; margin: 0; }
+                body { font-family: Arial, Helvetica, sans-serif; color: #111; text-align: center; }
+                .head { display: flex; align-items: center; gap: 3mm; justify-content: center; }
+                .head img { width: 14mm; height: 14mm; border-radius: 3mm; }
+                .head b { font-size: 24px; letter-spacing: 2px; }
+                h1 { font-size: 30px; margin: 6mm 0 2mm; text-transform: uppercase; }
+                h1 span { color: #B3191C; }
+                .qr { width: 90mm; margin: 5mm auto; padding: 3mm; border: 2px solid #111; border-radius: 4mm; }
+                .qr svg { width: 100%; height: auto; display: block; }
+                .host { font-size: 20px; font-weight: 900; }
+                p { font-size: 13px; color: #444; margin-top: 3mm; }
+            </style></head><body>
+            <div class="head"><img src="${logo}" alt=""><b>GYMPULSE</b></div>
+            <h1>Esqueceu o fone? <span>Alugue aqui.</span></h1>
+            <div class="qr">${qrSvg(base)}</div>
+            <div class="host">${escapeHtml(hostDe(base))}</div>
+            <p>Aponte a câmera · escolha o fone e o tempo · pague no Pix ou cartão</p>
+            <script>window.onload = () => setTimeout(() => window.print(), 300);<\/script></body></html>`);
+        w.document.close();
     }
 
     async function printFoneQrs(list) {
@@ -510,6 +557,8 @@
         w.document.close();
     }
     $('#fonePrintAll').addEventListener('click', () => printFoneQrs(fones.filter((f) => f.ativo)));
+    $('#qrSiteBtn').addEventListener('click', abrirQrSite);
+    $('#qrFonesBtn').addEventListener('click', () => (fones.length ? $('#foneList').scrollIntoView({ behavior: 'smooth', block: 'start' }) : irParaCadastro()));
 
     // ----- Planos -----
     let plans = [];
