@@ -110,7 +110,7 @@ db.exec(`
     insert.run('fone_tolerancia_min', '10');  // minutos de tolerância antes de cobrar
 }
 
-// Planos e fones de exemplo (o dono ajusta no painel, aba Fones)
+// Planos padrão (o dono ajusta no painel, aba Planos)
 if (db.prepare('SELECT COUNT(*) AS n FROM fone_planos').get().n === 0) {
     const ins = db.prepare('INSERT INTO fone_planos (nome, minutos, preco_centavos, ordem) VALUES (?, ?, ?, ?)');
     ins.run('1 hora', 60, 500, 1);
@@ -136,17 +136,33 @@ const HEX = /^#[0-9a-f]{6}$/i;
     if (!colsP.includes('sincronizado_em')) db.exec('ALTER TABLE fone_pagamentos ADD COLUMN sincronizado_em TEXT');
     db.exec('CREATE INDEX IF NOT EXISTS idx_fone_pagamentos_gateway ON fone_pagamentos (gateway_id)');
 }
-if (db.prepare('SELECT COUNT(*) AS n FROM fones').get().n === 0) {
-    const ins = db.prepare('INSERT INTO fones (codigo, marca, modelo, descricao, tipo, cor, ordem) VALUES (?, ?, ?, ?, ?, ?, ?)');
-    ins.run('JBL01', 'JBL', 'Tune 520BT', 'Bluetooth, sobre a orelha', 'cabeca', '#1f3f8f', 1);
-    ins.run('JBL02', 'JBL', 'Wave Buds', 'Bluetooth, intra-auricular', 'ouvido', '#f2f2f0', 2);
-    ins.run('PHI01', 'Philips', 'TAH4209', 'Bluetooth, sobre a orelha', 'cabeca', '#18181b', 3);
-} else {
-    // bancos criados antes do 3D: ajusta os exemplos se ainda estiverem no padrão
-    const up = db.prepare(`UPDATE fones SET tipo = ?, cor = ? WHERE codigo = ? AND tipo = 'cabeca' AND cor = '#1a1a1e'`);
-    up.run('cabeca', '#1f3f8f', 'JBL01');
-    up.run('ouvido', '#f2f2f0', 'JBL02');
-    up.run('cabeca', '#18181b', 'PHI01');
+// O sistema começa sem fones: a academia cadastra os dela no painel.
+// Limpeza única dos fones de exemplo que as versões antigas criavam sozinhas. Só apaga se o fone
+// ainda for o exemplo (mesma marca e modelo) e nunca tiver sido alugado; com histórico, só desativa.
+if (!db.prepare(`SELECT 1 FROM settings WHERE key = 'limpeza_fones_exemplo_v1'`).get()) {
+    const EXEMPLOS = [['JBL01', 'JBL', 'Tune 520BT'], ['JBL02', 'JBL', 'Wave Buds'], ['PHI01', 'Philips', 'TAH4209']];
+    const resultado = [];
+    db.exec('BEGIN');
+    try {
+        for (const [codigo, marca, modelo] of EXEMPLOS) {
+            const f = db.prepare('SELECT * FROM fones WHERE codigo = ? AND marca = ? AND modelo = ?').get(codigo, marca, modelo);
+            if (!f) continue;
+            const usado = db.prepare('SELECT COUNT(*) AS n FROM fone_alugueis WHERE fone_id = ?').get(f.id).n;
+            if (usado) {
+                db.prepare('UPDATE fones SET ativo = 0 WHERE id = ?').run(f.id);
+                resultado.push(`${codigo} desativado (tem histórico)`);
+            } else {
+                db.prepare('DELETE FROM fones WHERE id = ?').run(f.id);
+                resultado.push(`${codigo} removido`);
+            }
+        }
+        db.prepare(`INSERT INTO settings (key, value) VALUES ('limpeza_fones_exemplo_v1', ?)`).run(new Date().toISOString());
+        db.exec('COMMIT');
+    } catch (err) {
+        db.exec('ROLLBACK');
+        throw err;
+    }
+    if (resultado.length) console.log(`🧹 Fones de exemplo: ${resultado.join(', ')}`);
 }
 
 // ==================== HELPERS ====================
